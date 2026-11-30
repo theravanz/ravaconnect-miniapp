@@ -1,2 +1,25 @@
-skills/
-node_modules/
+node_modules
+/build
+/.svelte-kit
+/dist
+__pycache__
+*.pyc
+*.pyo
+mini-services
+.env
+.env.*
+!.env.example
+.DS_Store
+vite.config.ts.timestamp-*
+
+# platform / sandbox artifacts
+.zscripts
+dev.log
+server.log
+upload
+download
+scripts
+skills
+examples
+tests
+Caddyfile

@@ -1,0 +1,72 @@
+<script lang="ts">
+	import { fade, fly } from 'svelte/transition';
+	import { backOut, cubicOut } from 'svelte/easing';
+	import { resolve } from '$app/paths';
+	import { closeMenu, ui } from '$lib/stores/app.svelte';
+	import Question from '~icons/ph/question';
+	import ShieldCheck from '~icons/ph/shield-check';
+	import FileText from '~icons/ph/file-text';
+	import ArrowsCounterClockwise from '~icons/ph/arrows-counter-clockwise';
+	import CaretRight from '~icons/ph/caret-right';
+
+	const items = [
+		{ slug: 'help', label: 'Помощь', icon: Question },
+		{ slug: 'privacy', label: 'Политика конфиденциальности', icon: ShieldCheck },
+		{ slug: 'offer', label: 'Публичная оферта', icon: FileText },
+		{ slug: 'refund', label: 'Политика возврата', icon: ArrowsCounterClockwise },
+	];
+
+	function onKeydown(event: KeyboardEvent) {
+		if (event.key === 'Escape') closeMenu();
+	}
+</script>
+
+<svelte:window onkeydown={onKeydown} />
+
+{#if ui.menuOpen}
+	<div class="fixed inset-0 z-50">
+		<!-- весь фон блюрится, акцент на окне меню -->
+		<button
+			type="button"
+			aria-label="Закрыть меню"
+			class="absolute inset-0 h-full w-full cursor-default bg-night/55 backdrop-blur-2xl"
+			transition:fade={{ duration: 240 }}
+			onclick={closeMenu}
+		></button>
+
+		<div
+			class="absolute inset-x-4 top-[calc(env(safe-area-inset-top)+72px)]"
+			in:fly={{ y: -18, duration: 340, easing: backOut }}
+			out:fly={{ y: -10, duration: 150 }}
+		>
+			<nav
+				class="overflow-hidden rounded-[26px] border border-line bg-panel/85 shadow-[0_28px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl"
+				aria-label="Разделы документов"
+			>
+				{#each items as item, i (item.slug)}
+					{@const Icon = item.icon}
+					<a
+						href={resolve('/docs/[slug]', { slug: item.slug })}
+						class="group flex items-center gap-3.5 px-4 py-4 transition-colors duration-200 hover:bg-white/[0.04] {i >
+						0
+							? 'border-t border-line'
+							: ''}"
+						in:fly={{ y: 10, duration: 260, delay: 90 + i * 45, easing: cubicOut }}
+						onclick={closeMenu}
+					>
+						<span
+							class="flex size-9 shrink-0 items-center justify-center rounded-2xl bg-lime/10 text-lime transition-transform duration-200 group-active:scale-90"
+						>
+							<Icon class="size-[18px]" />
+						</span>
+						<span class="flex-1 text-[14.5px] leading-snug font-medium">{item.label}</span>
+						<CaretRight class="size-4 shrink-0 text-faint" />
+					</a>
+				{/each}
+			</nav>
+			<p class="mt-4 text-center text-[11px] font-medium tracking-wide text-faint">
+				LIME VPN · сборка 0.1.0
+			</p>
+		</div>
+	</div>
+{/if}

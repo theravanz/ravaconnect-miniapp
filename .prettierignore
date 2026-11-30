@@ -1,0 +1,7 @@
+node_modules
+build
+.svelte-kit
+static/telegram-web-app.js
+bot
+package-lock.json
+bun.lock
