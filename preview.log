@@ -1,0 +1,5 @@
+$ vite preview --port 3000 --host 0.0.0.0
+Port 3000 is in use, trying another one...
+  ➜  Local:   http://localhost:3001/
+  ➜  Network: http://21.0.1.102:3001/
+error: script "preview" exited with code 143

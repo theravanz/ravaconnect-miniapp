@@ -1,6 +1,4 @@
 {
-	"$schema": "https://unpkg.com/knip@5/schema.json",
-	"ignoreUnresolved": ["~icons/ph/*"],
-	"ignoreFiles": ["skills/**", "static/telegram-web-app.js"],
-	"ignoreDependencies": ["@iconify-json/ph"]
+        "$schema": "https://unpkg.com/knip@5/schema.json",
+        "ignoreFiles": ["static/telegram-web-app.js"]
 }

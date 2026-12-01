@@ -19,6 +19,9 @@ export function initTelegram(): void {
 		wa.expand();
 		wa.setHeaderColor('#0a0b08');
 		wa.setBackgroundColor('#0a0b08');
+		// Bot API 7.7+: свайп вниз по контенту больше не тянет/сворачивает мини-апп,
+		// поэтому закреплённые снизу элементы (hotbar, кнопка покупки) не «уезжают».
+		if (wa.isVersionAtLeast?.('7.7')) wa.disableVerticalSwipes?.();
 	} catch {
 		/* старые клиенты могут не поддерживать часть методов */
 	}

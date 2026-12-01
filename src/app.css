@@ -1,122 +1,221 @@
 @import 'tailwindcss';
 
 @theme {
-	/* Палитра: тёмный фон + лаймовый акцент (не кислотный) */
-	--color-night: #0a0b08;
-	--color-panel: #11140e;
-	--color-raised: #191d14;
-	--color-line: rgba(255, 255, 255, 0.07);
-	--color-fog: #f2f5ec;
-	--color-dim: #9aa293;
-	--color-faint: #646c5c;
-	--color-lime: #9fe870;
-	--color-lime-bright: #c9f9a2;
-	--color-ink: #0d1405;
+        /* Палитра: тёмный фон + светлый лаймовый акцент.
+           Правило проекта: на акцентных элементах НИКОГДА нет тёмных цветов —
+           текст на лайме всегда белый, градиенты акцента только светлые. */
+        --color-night: #0a0b08;
+        --color-panel: #11140e;
+        --color-raised: #191d14;
+        --color-line: rgba(255, 255, 255, 0.07);
+        --color-fog: #f2f5ec;
+        --color-dim: #9aa293;
+        --color-faint: #646c5c;
+        --color-lime: #9fe870;
+        --color-lime-bright: #c9f9a2;
+        --color-emerald-soft: #4ede8c;
 
-	/* Шрифты */
-	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-	--font-display: 'Unbounded Variable', 'Inter Variable', ui-sans-serif, sans-serif;
+        /* Шрифты */
+        --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        --font-display: 'Unbounded Variable', 'Inter Variable', ui-sans-serif, sans-serif;
 
-	/* iOS-кривые */
-	--ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
-	--ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+        /* iOS-кривые */
+        --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+        --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-	/* Анимации */
-	--animate-rise: rise 0.55s var(--ease-ios) backwards;
-	--animate-cell-in: cell-in 0.4s var(--ease-ios) backwards;
+        /* Анимации */
+        --animate-rise: rise 0.55s var(--ease-ios) backwards;
+        --animate-cell-in: cell-in 0.4s var(--ease-ios) backwards;
+        --animate-glow: glow 1.8s ease-in-out infinite;
 
-	@keyframes rise {
-		from {
-			opacity: 0;
-			transform: translateY(14px);
-		}
-		to {
-			opacity: 1;
-			transform: translateY(0);
-		}
-	}
+        @keyframes rise {
+                from {
+                        opacity: 0;
+                        transform: translateY(14px);
+                }
+                to {
+                        opacity: 1;
+                        transform: translateY(0);
+                }
+        }
 
-	@keyframes cell-in {
-		from {
-			opacity: 0;
-			transform: scale(0.5);
-		}
-		to {
-			opacity: 1;
-			transform: scale(1);
-		}
-	}
+        @keyframes cell-in {
+                from {
+                        opacity: 0;
+                        transform: scale(0.5);
+                }
+                to {
+                        opacity: 1;
+                        transform: scale(1);
+                }
+        }
+
+        /* Пульсация свечения (иконка ∞, CUSTOM) */
+        @keyframes glow {
+                0%,
+                100% {
+                        filter: drop-shadow(0 0 3px rgba(159, 232, 112, 0.55));
+                        transform: scale(1);
+                }
+                50% {
+                        filter: drop-shadow(0 0 11px rgba(159, 232, 112, 0.95));
+                        transform: scale(1.12);
+                }
+        }
+
 }
 
 @layer base {
-	html {
-		-webkit-tap-highlight-color: transparent;
-		scrollbar-width: none;
-	}
+        html {
+                -webkit-tap-highlight-color: transparent;
+                /* без «резинки» на корне: fixed-элементы (hotbar) не дёргаются при оверскролле */
+                overscroll-behavior: none;
+                scrollbar-width: none;
+        }
 
-	html::-webkit-scrollbar {
-		display: none;
-	}
+        html::-webkit-scrollbar {
+                display: none;
+        }
 
-	body {
-		background-color: var(--color-night);
-		color: var(--color-fog);
-		font-family: var(--font-sans);
-		-webkit-font-smoothing: antialiased;
-		text-rendering: optimizeLegibility;
-		overscroll-behavior-y: none;
-	}
+        body {
+                background-color: var(--color-night);
+                color: var(--color-fog);
+                font-family: var(--font-sans);
+                -webkit-font-smoothing: antialiased;
+                text-rendering: optimizeLegibility;
+                overscroll-behavior-y: none;
+        }
 
-	::selection {
-		background: rgba(159, 232, 112, 0.28);
-		color: var(--color-fog);
-	}
+        ::selection {
+                background: rgba(159, 232, 112, 0.28);
+                color: var(--color-fog);
+        }
 
-	* {
-		scrollbar-width: none;
-	}
+        * {
+                scrollbar-width: none;
+        }
 
-	*::-webkit-scrollbar {
-		display: none;
-	}
+        *::-webkit-scrollbar {
+                display: none;
+        }
 }
 
 @layer components {
-	/* Нажатие как в iOS: мягкое уменьшение и возврат */
-	.tap {
-		transition:
-			transform 0.22s var(--ease-ios),
-			opacity 0.22s var(--ease-ios);
-	}
+        /* Нажатие как в iOS: мягкое уменьшение и возврат */
+        .tap {
+                transition:
+                        transform 0.22s var(--ease-ios),
+                        opacity 0.22s var(--ease-ios);
+        }
 
-	.tap:active {
-		transform: scale(0.965);
-	}
+        .tap:active {
+                transform: scale(0.965);
+        }
 
-	.tap-sm:active {
-		transform: scale(0.92);
-	}
+        .tap-sm:active {
+                transform: scale(0.92);
+        }
 
-	/* Стеклянная поверхность (меню, тосты, кнопки) */
-	.glass {
-		background: rgba(17, 20, 14, 0.68);
-		backdrop-filter: blur(28px) saturate(1.5);
-		-webkit-backdrop-filter: blur(28px) saturate(1.5);
-		border: 1px solid var(--color-line);
-	}
+        /* Стеклянная поверхность (меню, тосты, кнопки) */
+        .glass {
+                background: rgba(17, 20, 14, 0.68);
+                backdrop-filter: blur(28px) saturate(1.5);
+                -webkit-backdrop-filter: blur(28px) saturate(1.5);
+                border: 1px solid var(--color-line);
+        }
 
-	/* Аля банковская карта: лайм -> тёмный, с внутренним бликом и свечением */
-	.card-lime {
-		background:
-			radial-gradient(
-				130% 130% at 88% 115%,
-				rgba(7, 11, 4, 0.88) 0%,
-				rgba(7, 11, 4, 0.4) 40%,
-				rgba(7, 11, 4, 0) 68%
-			),
-			linear-gradient(133deg, #d6f9ae 0%, #a8ee76 30%, #7cc24a 56%, #3f701f 78%, #1d3610 100%);
-		box-shadow:
-			inset 0 1px 0 rgba(255, 255, 255, 0.42),
-			0 22px 48px -22px rgba(159, 232, 112, 0.4);
-	}
+        /* Банковская карта: полностью светлый лаймово-мятный градиент
+           (без тёмных тонов — текст на акценте всегда белый) */
+        .card-lime {
+                background: linear-gradient(137deg, #d3f6a3 0%, #a9ef79 34%, #7ee05c 62%, #4ed884 86%, #3fcd95 100%);
+                box-shadow:
+                        inset 0 1px 0 rgba(255, 255, 255, 0.55),
+                        inset 0 -10px 30px rgba(255, 255, 255, 0.14),
+                        0 22px 48px -22px rgba(126, 224, 92, 0.45);
+        }
+
+        /* Светлая акцентная кнопка: лайм -> мята, белый текст */
+        .accent-btn {
+                background: linear-gradient(135deg, #bdf387 0%, #96ea62 42%, #62dc74 78%, #3fcd95 100%);
+                color: #ffffff;
+                box-shadow:
+                        inset 0 1px 0 rgba(255, 255, 255, 0.45),
+                        0 16px 40px -14px rgba(126, 224, 92, 0.55);
+                text-shadow: 0 1px 2px rgba(31, 74, 15, 0.18);
+        }
+
+        /* Активный сегмент (переключатели): тот же светлый градиент */
+        .accent-pill {
+                background: linear-gradient(135deg, #bdf387 0%, #96ea62 45%, #62dc74 100%);
+                color: #ffffff;
+                box-shadow:
+                        inset 0 1px 0 rgba(255, 255, 255, 0.4),
+                        0 6px 18px -8px rgba(126, 224, 92, 0.6);
+        }
+
+        /* Переливание светлым мультиградиентом (не RGB): для ползунка на максимуме */
+        .shimmer-fill {
+                background: linear-gradient(
+                        110deg,
+                        #bdf387 0%,
+                        #62dc74 22%,
+                        #4ed884 40%,
+                        #55cfe0 58%,
+                        #96ea62 78%,
+                        #d3f6a3 100%
+                );
+                background-size: 260% 100%;
+                animation: slide-sheen 2.8s linear infinite;
+        }
+
+        /* Переливающийся текст (иконка/цена CUSTOM на максимуме) */
+        .shimmer-text {
+                background: linear-gradient(
+                        110deg,
+                        #d3f6a3 0%,
+                        #7ee05c 24%,
+                        #55cfe0 48%,
+                        #bdf387 72%,
+                        #d3f6a3 100%
+                );
+                background-size: 260% 100%;
+                -webkit-background-clip: text;
+                background-clip: text;
+                color: transparent;
+                animation: slide-sheen 2.8s linear infinite;
+        }
+
+        @keyframes slide-sheen {
+                0% {
+                        background-position: 0% 50%;
+                }
+                100% {
+                        background-position: 260% 50%;
+                }
+        }
+
+        /* Мягкое дыхание фона шторки CUSTOM */
+        .aura-pulse {
+                animation: aura 2.6s ease-in-out infinite;
+        }
+
+        @keyframes aura {
+                0%,
+                100% {
+                        opacity: 0.35;
+                }
+                50% {
+                        opacity: 0.75;
+                }
+        }
+}
+
+@media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+        }
 }
