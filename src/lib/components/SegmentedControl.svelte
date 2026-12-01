@@ -19,7 +19,7 @@
 </script>
 
 <div
-        class="relative flex shrink-0 rounded-full bg-raised p-0.5 ring-1 ring-white/[0.05] ring-inset {sizeClass}"
+        class="relative flex w-full min-w-0 rounded-full bg-raised p-0.5 ring-1 ring-white/[0.05] ring-inset {sizeClass}"
 >
         <div
                 class="accent-pill absolute inset-y-0.5 rounded-full transition-all duration-300 ease-ios"
@@ -29,7 +29,7 @@
         {#each options as option, i (option)}
                 <button
                         type="button"
-                        class="relative z-10 flex-1 rounded-full px-1.5 font-semibold whitespace-nowrap transition-colors duration-200 {i === idx
+                        class="relative z-10 flex min-w-0 flex-1 items-center justify-center rounded-full px-0.5 text-center font-semibold whitespace-nowrap transition-colors duration-200 {i === idx
                                 ? 'text-white'
                                 : 'text-dim hover:text-fog'}"
                         onclick={() => {

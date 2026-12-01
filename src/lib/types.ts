@@ -19,7 +19,7 @@ export interface TrafficPoint {
 
 /** Полный комплект данных подписки пользователя (страница «Главная»). */
 export interface SubscriptionBundle {
-	plan: PlanName;
+	plan: PlanName | null;
 	/** ISO-дата окончания подписки */
 	expiresAt: string;
 	subscriptionUrl: string;
@@ -41,6 +41,7 @@ export interface DocMeta {
 export interface Identity {
 	displayName: string;
 	username: string;
+	telegramId: string;
 	photoUrl: string | null;
 	source: 'telegram' | 'mock';
 }

@@ -18,9 +18,11 @@
         import SegmentedControl from './SegmentedControl.svelte';
         import StepSlider from './StepSlider.svelte';
         import { haptic } from '$lib/telegram';
-        import { showToast, ui } from '$lib/stores/app.svelte';
+        import { ui } from '$lib/stores/app.svelte';
         import { fireImpulse } from '$lib/stores/pixels.svelte';
         import { pluralRu } from '$lib/utils/format';
+        import { t } from '$lib/i18n';
+        import { formatNumber } from '$lib/utils/format';
         import {
                 CUSTOM_DEVICE_MAX,
                 CUSTOM_DEVICE_PRICE,
@@ -49,13 +51,23 @@
 
         const trafficStep = $derived(CUSTOM_TRAFFIC[trafficIdx]);
         const trafficText = $derived(
-                trafficStep.gb == null ? '∞' : trafficStep.gb >= 1024 ? '1 ТБ' : `${trafficStep.gb} ГБ`,
+                trafficStep.gb == null
+                        ? '∞'
+                        : trafficStep.gb >= 1024
+                          ? ui.language === 'ru'
+                                  ? '1 ТБ'
+                                  : '1 TB'
+                          : `${trafficStep.gb} ${ui.language === 'ru' ? 'ГБ' : 'GB'}`,
         );
         const lteText = $derived(
-                CUSTOM_LTE[lteIdx].gb === 0 ? '0' : `${CUSTOM_LTE[lteIdx].gb} ГБ`,
+                CUSTOM_LTE[lteIdx].gb === 0
+                        ? '0'
+                        : `${CUSTOM_LTE[lteIdx].gb} ${ui.language === 'ru' ? 'ГБ' : 'GB'}`,
         );
         const devicesText = $derived(
-                `${devices} ${pluralRu(devices, ['устройство', 'устройства', 'устройств'])}`,
+                `${devices} ${ui.language === 'ru'
+                        ? pluralRu(devices, ['устройство', 'устройства', 'устройств'])
+                        : t('tariffs.devices')}`,
         );
 
         /* продолжительность и устройства: бинды через доступоры */
@@ -93,7 +105,7 @@
         $effect(() => {
                 if (!open || !trafficMax) return;
                 const id = setInterval(() => {
-                        fireImpulse(window.innerWidth / 2, window.innerHeight * 0.62, 0.5);
+                        fireImpulse(window.innerWidth / 2, window.innerHeight * 0.62, 0.22);
                 }, 2600);
                 return () => clearInterval(id);
         });
@@ -101,7 +113,7 @@
         /* разовый «залп» при полной максималке */
         $effect(() => {
                 if (!open || !allMax) return;
-                fireImpulse(window.innerWidth / 2, window.innerHeight * 0.5, 0.9);
+                fireImpulse(window.innerWidth / 2, window.innerHeight * 0.5, 0.4);
                 haptic('success');
         });
 
@@ -134,8 +146,14 @@
         }
 
         function buy(): void {
-                haptic('success');
-                showToast(`CUSTOM · ${monthly} ₽/мес — демо оплаты`, 'check');
+                ui.purchaseSheet = {
+                        mode: 'buy',
+                        planId: 'CUSTOM',
+                        months,
+                        monthly,
+                };
+                onclose();
+                haptic('medium');
         }
 
         const sheetTransform = $derived(dragY > 0 ? `translateY(${dragY}px)` : 'translateY(0)');
@@ -146,7 +164,7 @@
                 <!-- фон: клик закрывает -->
                 <button
                         type="button"
-                        aria-label="Закрыть конструктор"
+                        aria-label={t('custom.close')}
                         class="absolute inset-0 h-full w-full cursor-default bg-night/55 backdrop-blur-md"
                         transition:fade={{ duration: 260 }}
                         onclick={close}
@@ -170,7 +188,7 @@
                                         class="shrink-0 cursor-grab touch-none pt-3 pb-1 active:cursor-grabbing"
                                         role="separator"
                                         aria-orientation="horizontal"
-                                        aria-label="Тяните вниз, чтобы закрыть"
+                                        aria-label={t('custom.dragToClose')}
                                         onpointerdown={dragStart}
                                         onpointermove={dragMove}
                                         onpointerup={dragEnd}
@@ -192,13 +210,13 @@
                                                                 CUSTOM
                                                         </h2>
                                                         <p class="mt-1.5 text-[12.5px] text-dim">
-                                                                Соберите свой тариф
+                                                                {t('custom.subtitle')}
                                                         </p>
                                                 </div>
                                                 <button
                                                         type="button"
                                                         class="tap flex size-10 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-dim"
-                                                        aria-label="Закрыть"
+                                                        aria-label={t('common.close')}
                                                         onclick={close}
                                                 >
                                                         <CloseBold class="size-[18px]" />
@@ -207,10 +225,10 @@
 
                                         <!-- длительность -->
                                         <div class="mt-6">
-                                                <p class="mb-2 text-[13px] font-medium text-dim">Длительность</p>
+                                                <p class="mb-2 text-[13px] font-medium text-dim">{t('custom.duration')}</p>
                                                 <SegmentedControl
                                                         options={['1', '3', '6', '12']}
-                                                        labels={['1 мес', '3 мес', '6 мес', '12 мес']}
+                                                        labels={[1, 3, 6, 12].map((count) => t('tariffs.months', { count }))}
                                                         bind:value={monthsBinding.current}
                                                         sizeClass="h-10 text-[13px]"
                                                 />
@@ -219,7 +237,7 @@
                                         <!-- трафик в месяц -->
                                         <div class="mt-7" data-no-impulse>
                                                 <StepSlider
-                                                        label="Базовый трафик в месяц"
+                                                        label={t('custom.baseTraffic')}
                                                         valueText={trafficText}
                                                         steps={CUSTOM_TRAFFIC}
                                                         bind:value={trafficIdx}
@@ -230,7 +248,7 @@
                                         <!-- LTE -->
                                         <div class="mt-6" data-no-impulse>
                                                 <StepSlider
-                                                        label="LTE-трафик в месяц"
+                                                        label={t('custom.lteTraffic')}
                                                         valueText={lteText}
                                                         steps={CUSTOM_LTE}
                                                         bind:value={lteIdx}
@@ -242,13 +260,13 @@
                                                 <div class="flex items-center justify-between gap-3">
                                                         <div class="flex items-center gap-2">
                                                                 <DevicesBold class="size-[17px] text-lime" />
-                                                                <p class="text-[13px] font-medium text-dim">Устройства</p>
+                                                                <p class="text-[13px] font-medium text-dim">{t('custom.devices')}</p>
                                                         </div>
                                                         <div class="flex items-center gap-2.5">
                                                                 <button
                                                                         type="button"
                                                                         class="tap-sm flex size-9 items-center justify-center rounded-full bg-white/[0.07] text-fog ring-1 ring-white/10 disabled:opacity-35"
-                                                                        aria-label="Меньше устройств"
+                                                                        aria-label={t('custom.lessDevices')}
                                                                         disabled={devices <= 1}
                                                                         onclick={() => {
                                                                                 devices--;
@@ -268,7 +286,7 @@
                                                                 <button
                                                                         type="button"
                                                                         class="tap-sm flex size-9 items-center justify-center rounded-full bg-white/[0.07] text-fog ring-1 ring-white/10 disabled:opacity-35"
-                                                                        aria-label="Больше устройств"
+                                                                        aria-label={t('custom.moreDevices')}
                                                                         disabled={devices >= CUSTOM_DEVICE_MAX}
                                                                         onclick={() => {
                                                                                 devices++;
@@ -281,7 +299,7 @@
                                                 </div>
                                                 <div class="mt-2.5">
                                                         <StepSlider
-                                                                label="Количество устройств"
+                                                                label={t('custom.deviceCount')}
                                                                 valueText={String(devices)}
                                                                 steps={Array.from({ length: CUSTOM_DEVICE_MAX }, (_, i) => ({
                                                                         label: String(i + 1),
@@ -291,7 +309,7 @@
                                                         />
                                                 </div>
                                                 <p class="mt-1.5 text-[11px] text-faint">
-                                                        +{CUSTOM_DEVICE_PRICE} ₽/мес за каждое устройство сверх первого
+                                                        {t('custom.extraDevicePrice', { price: CUSTOM_DEVICE_PRICE })}
                                                 </p>
                                         </div>
 
@@ -305,7 +323,7 @@
                                                         <Server2Bold class="size-[17px]" />
                                                 </span>
                                                 <p class="text-[12.5px] text-dim">
-                                                        Все {CUSTOM_SERVERS} серверов включены в сборку
+                                                        {t('custom.allServers', { count: CUSTOM_SERVERS })}
                                                 </p>
                                         </div>
                                 </div>
@@ -324,10 +342,10 @@
                                                                 >
                                                                         {monthly}
                                                                 </span>
-                                                                <span class="text-[13px] font-medium text-dim">₽/мес</span>
+                                                                <span class="text-[13px] font-medium text-dim">{t('custom.month')}</span>
                                                         </div>
                                                         <p class="mt-1.5 text-[12px] text-dim">
-                                                                {pricing.total.toLocaleString('ru-RU')} ₽ ·
+                                                                {formatNumber(pricing.total)} ₽ ·
                                                                 {durationLabel(months).toLowerCase()}
                                                         </p>
                                                 </div>
@@ -335,8 +353,10 @@
                                                         <span
                                                                 class="mb-0.5 rounded-full bg-lime/12 px-3 py-1.5 text-[11.5px] font-semibold text-lime-bright"
                                                         >
-                                                                Выгода {pricing.benefit.toLocaleString('ru-RU')} ₽ ·
-                                                                {Math.round(pricing.rate * 100)}%
+                                                                {t('custom.benefit', {
+                                                                        amount: formatNumber(pricing.benefit),
+                                                                        percent: Math.round(pricing.rate * 100),
+                                                                })}
                                                         </span>
                                                 {/if}
                                         </div>
@@ -346,7 +366,7 @@
                                                 class="accent-btn tap mt-4 w-full rounded-2xl py-4 text-[15.5px] font-bold"
                                                 onclick={buy}
                                         >
-                                                Купить
+                                                {t('custom.buy')}
                                         </button>
                                 </div>
                         </div>

@@ -1,20 +1,21 @@
 <script lang="ts">
         import Wallet2Bold from '@solar-icons/svelte/bold/wallet-2';
         import HistoryBold from '@solar-icons/svelte/bold/history';
-        import PercentBold from '@solar-icons/svelte/bold/percent';
+        import CardBold from '@solar-icons/svelte/bold/card';
         import { resolve } from '$app/paths';
         import { haptic } from '$lib/telegram';
         import SubCard from './SubCard.svelte';
         import type { SubscriptionBundle } from '$lib/types';
+        import { t } from '$lib/i18n';
 
         let { bundle }: { bundle: SubscriptionBundle } = $props();
 
         type ActionRoute = '/topup' | '/history' | '/tariffs';
 
         const actions: { href: ActionRoute; label: string; icon: typeof Wallet2Bold }[] = [
-                { href: '/topup', label: 'Пополнить', icon: Wallet2Bold },
-                { href: '/history', label: 'История', icon: HistoryBold },
-                { href: '/tariffs', label: 'Тарифы', icon: PercentBold },
+                { href: '/topup', label: 'nav.topup', icon: Wallet2Bold },
+                { href: '/history', label: 'nav.history', icon: HistoryBold },
+                { href: '/tariffs', label: 'nav.tariffs', icon: CardBold },
         ];
 </script>
 
@@ -31,7 +32,7 @@
                                 onclick={() => haptic('light')}
                         >
                                 <Icon class="size-[21px] text-lime" />
-                                <span class="text-[12px] font-medium text-dim">{action.label}</span>
+                                <span class="text-[12px] font-medium text-dim">{t(action.label)}</span>
                         </a>
                 {/each}
         </div>

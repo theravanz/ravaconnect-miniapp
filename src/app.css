@@ -100,6 +100,79 @@
         }
 }
 
+html[data-theme='light'] {
+        color-scheme: light;
+        --color-night: #ffffff;
+        --color-panel: #ffffff;
+        --color-raised: #e9eee4;
+        --color-line: rgba(36, 48, 28, 0.1);
+        --color-fog: #20291b;
+        --color-dim: #64705e;
+        --color-faint: #818c79;
+        --color-lime: #568e2e;
+        --color-lime-bright: #477d22;
+}
+
+html[data-theme='dark'] {
+        color-scheme: dark;
+}
+
+html[data-theme='light'] body {
+        background-color: #ffffff;
+        color: var(--color-fog);
+}
+
+html[data-theme='light'] {
+        background-color: #ffffff;
+}
+
+html[data-theme='light'] canvas {
+        display: none;
+}
+
+html[data-theme='light'] [class*='bg-white/'] {
+        background-color: rgb(32 41 27 / 4%);
+}
+
+html[data-theme='light'] [class*='border-white/'] {
+        border-color: rgb(32 41 27 / 10%);
+}
+
+html[data-theme='light'] [class*='text-white'] {
+        color: var(--color-fog) !important;
+}
+
+html[data-theme='light'] .accent-btn,
+html[data-theme='light'] .accent-btn [class*='text-white'],
+html[data-theme='light'] #servers [class*='text-white'],
+html[data-theme='light'] [class*='bg-[#'] [class*='text-white'] {
+        color: #ffffff !important;
+}
+
+html[data-theme='light'] .gift-friend-card,
+html[data-theme='light'] .gift-friend-card [class*='text-white'] {
+        color: #ffffff !important;
+}
+
+html[data-theme='light'] .ad-trackers-card {
+        background-color: #f2f5ee;
+        border-color: rgba(36, 48, 28, 0.12);
+}
+
+html[data-theme='light'] .ad-trackers-card [class*='text-white/'] {
+        color: rgba(32, 41, 27, 0.58) !important;
+}
+
+html[data-theme='light'] .ad-trackers-card .ad-trackers-heading,
+html[data-theme='light'] .ad-trackers-card .ad-trackers-value {
+        color: #263421 !important;
+}
+
+html[data-theme='light'] .referral-invite-button,
+html[data-theme='light'] .referral-invite-button [class*='text-white'] {
+        color: #f5f8ee !important;
+}
+
 @layer components {
         /* Нажатие как в iOS: мягкое уменьшение и возврат */
         .tap {

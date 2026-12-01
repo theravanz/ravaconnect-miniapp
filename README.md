@@ -1,4 +1,4 @@
-# LIME VPN — Telegram Mini App
+# RavaConnect — Telegram Mini App
 
 Личный кабинет подписки внутри Telegram: срок действия, трафик, ссылка
 подключения и суточная активность в одном экране.
@@ -150,7 +150,6 @@ docker compose up --build -d
 
 ## Плейсхолдеры
 
-- Бренд **LIME VPN**, домены `sub.getlime.app`, версия `0.1.0` — заменяются
-  в `src/lib/server/mock.ts`, `MenuOverlay.svelte` и `app.html`.
+- Бренд **RavaConnect**, домены `sub.getlime.app`, версия `0.1.0`.
 - Страницы: История, Устройства, Профиль, Пополнение и `/docs/{help,privacy,
 offer,refund}` — заглушки под будущую офф. документацию, устройства и оплату.

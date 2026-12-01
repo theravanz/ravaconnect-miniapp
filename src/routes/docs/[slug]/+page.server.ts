@@ -25,5 +25,5 @@ export const load: PageServerLoad = ({ params }) => {
 	if (!doc) {
 		error(404, 'Документ не найден');
 	}
-	return { doc };
+	return { doc, slug: params.slug };
 };

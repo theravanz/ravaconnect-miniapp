@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { formatBytes, formatDayMonthShort } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 	import type { TrafficPoint } from '$lib/types';
 
 	let { history }: { history: TrafficPoint[] } = $props();
@@ -8,6 +9,7 @@
 	const H = 150;
 
 	let scroller = $state<HTMLDivElement | null>(null);
+	let selectedIndex = $state<number | null>(null);
 
 	/* по умолчанию показываем самые свежие дни (правый край) */
 	$effect(() => {
@@ -23,6 +25,12 @@
 		})),
 	);
 	const lastPoint = $derived(points.at(-1) ?? null);
+	const selectedPoint = $derived(
+		selectedIndex === null ? points.at(-1) : (points[selectedIndex] ?? points.at(-1)),
+	);
+	const selectedDay = $derived(
+		selectedIndex === null ? history.at(-1) : (history[selectedIndex] ?? history.at(-1)),
+	);
 
 	/** Плавная кривая (Catmull-Rom -> кубические Безье) */
 	function smoothPath(pts: { x: number; y: number }[]): string {
@@ -59,7 +67,7 @@
 </script>
 
 {#if !history.length}
-	<p class="py-10 text-center text-[13px] text-dim">История трафика ещё собирается</p>
+	<p class="py-10 text-center text-[13px] text-dim">{t('traffic.noHistory')}</p>
 {:else}
 	<div class="overflow-x-auto" bind:this={scroller}>
 		<svg
@@ -68,7 +76,7 @@
 			height={H}
 			class="min-w-full"
 			role="img"
-			aria-label="График трафика по дням"
+			aria-label={t('activity.chartAria')}
 		>
 			<defs>
 				<linearGradient id="lime-area" x1="0" y1="0" x2="0" y2="1">
@@ -99,9 +107,29 @@
 				class="chart-line"
 			></path>
 
-			{#if lastPoint}
-				<circle cx={lastPoint.x} cy={lastPoint.y} r="9" fill="#9fe870" opacity="0.16"></circle>
-				<circle cx={lastPoint.x} cy={lastPoint.y} r="3.2" fill="#c9f9a2"></circle>
+			{#each points as point, i (i)}
+				<circle
+					cx={point.x}
+					cy={point.y}
+					r="7"
+					fill="transparent"
+					class="cursor-pointer"
+					tabindex="0"
+					role="button"
+					aria-label="{history[i].date}: {formatBytes(history[i].bytes)}"
+					onpointerdown={() => (selectedIndex = i)}
+					onkeydown={(event) => {
+						if (event.key === 'Enter' || event.key === ' ') {
+							event.preventDefault();
+							selectedIndex = i;
+						}
+					}}
+				></circle>
+			{/each}
+
+			{#if selectedPoint}
+				<circle cx={selectedPoint.x} cy={selectedPoint.y} r="10" fill="#9fe870" opacity="0.18"></circle>
+				<circle cx={selectedPoint.x} cy={selectedPoint.y} r="3.5" fill="#c9f9a2"></circle>
 			{/if}
 
 			{#each axisLabels as label (label.x)}
@@ -112,9 +140,11 @@
 		</svg>
 	</div>
 
-	<div class="mt-2 flex items-center justify-between text-[11px] text-dim">
-		<span>Максимум за период</span>
-		<span class="font-medium text-fog">{formatBytes(max)}</span>
+	<div class="mt-2 flex items-center justify-between gap-3 text-[11px] text-dim">
+		<span class="truncate">
+			{#if selectedDay}{formatDayMonthShort(selectedDay.date)} · {formatBytes(selectedDay.bytes)}{/if}
+		</span>
+		<span class="shrink-0">{t('activity.maximum')} <strong class="font-medium text-fog">{formatBytes(max)}</strong></span>
 	</div>
 {/if}
 

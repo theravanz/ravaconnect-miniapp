@@ -34,6 +34,7 @@ export function getIdentity(): Identity {
 		return {
 			displayName: [user.first_name, user.last_name].filter(Boolean).join(' ').trim(),
 			username: user.username ?? `id${user.id}`,
+			telegramId: String(user.id),
 			photoUrl: user.photo_url ?? null,
 			source: 'telegram',
 		};
@@ -41,15 +42,21 @@ export function getIdentity(): Identity {
 	return {
 		displayName: 'Александр',
 		username: 'alex_dev',
+		telegramId: '85421937',
 		photoUrl: null,
 		source: 'mock',
 	};
 }
 
 /** Тактильный отклик: 'light'|'medium'|'heavy' — impact, остальные — notification. */
+let lastHapticAt = 0;
+
 export function haptic(kind: 'light' | 'medium' | 'heavy' | 'success' | 'warning' | 'error'): void {
 	const hf = getWebApp()?.HapticFeedback;
 	if (!hf) return;
+	const now = performance.now();
+	if (now - lastHapticAt < 45) return;
+	lastHapticAt = now;
 	try {
 		if (kind === 'success' || kind === 'warning' || kind === 'error') {
 			hf.notificationOccurred(kind);

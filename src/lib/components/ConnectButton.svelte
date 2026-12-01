@@ -3,6 +3,7 @@
         import AltArrowRightBold from '@solar-icons/svelte/bold/alt-arrow-right';
         import { getWebApp, haptic, openExternal } from '$lib/telegram';
         import { showToast } from '$lib/stores/app.svelte';
+        import { t } from '$lib/i18n';
 
         let { url }: { url: string } = $props();
 
@@ -11,7 +12,7 @@
                 if (getWebApp()) {
                         openExternal(url);
                 } else {
-                        showToast('Демо: в Telegram здесь откроется подключение', 'info');
+                        showToast(t('connect.demo'), 'info');
                 }
         }
 </script>
@@ -23,6 +24,6 @@
         data-no-impulse
 >
         <BoltBold class="size-[19px]" />
-        Подключиться
+        {t('connect.button')}
         <AltArrowRightBold class="size-[18px]" />
 </button>

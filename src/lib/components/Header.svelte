@@ -1,7 +1,8 @@
 <script lang="ts">
-        import TextAlignCenterBold from '@solar-icons/svelte/bold/text-align-center';
+        import BellBold from '@solar-icons/svelte/bold/bell';
         import { getIdentity, haptic } from '$lib/telegram';
-        import { toggleMenu } from '$lib/stores/app.svelte';
+        import { ui } from '$lib/stores/app.svelte';
+        import { t } from '$lib/i18n';
 
         let identity = $state(getIdentity());
 
@@ -13,7 +14,7 @@
                         .map((p) => p[0])
                         .slice(0, 2)
                         .join('');
-                return parts.toUpperCase() || 'L';
+                return parts.toUpperCase() || 'R';
         });
 </script>
 
@@ -22,7 +23,7 @@
                 {#if identity?.photoUrl}
                         <img
                                 src={identity.photoUrl}
-                                alt="Аватар пользователя"
+                                alt={t('profile.avatarAlt')}
                                 class="size-11 rounded-full object-cover ring-1 ring-line"
                         />
                 {:else}
@@ -38,20 +39,23 @@
 
         <div class="min-w-0 flex-1">
                 <p class="truncate text-[16.5px] font-semibold tracking-tight">
-                        Привет, {identity?.displayName || 'друг'}
+                        {t('header.greeting', { name: identity?.displayName || t('common.username') })}
                 </p>
-                <p class="truncate text-[12.5px] text-dim">@{identity?.username || 'username'}</p>
+                <p class="truncate text-[12.5px] text-dim">@{identity?.username || t('common.username')}</p>
         </div>
 
         <button
                 type="button"
-                class="tap glass flex size-11 shrink-0 items-center justify-center rounded-full text-fog"
-                aria-label="Открыть меню"
+                class="tap glass relative flex size-11 shrink-0 items-center justify-center rounded-full text-fog"
+                aria-label={t('header.notifications')}
                 onclick={() => {
-                        toggleMenu();
+                        ui.notificationsOpen = true;
                         haptic('light');
                 }}
         >
-                <TextAlignCenterBold class="size-[19px]" />
+                <BellBold class="size-[19px]" />
+                {#if ui.unreadNotifications}
+                        <span class="absolute top-2 right-2 size-2 rounded-full bg-lime ring-2 ring-night"></span>
+                {/if}
         </button>
 </header>

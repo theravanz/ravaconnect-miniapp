@@ -8,12 +8,13 @@
         import DocumentTextBold from '@solar-icons/svelte/bold/document-text';
         import RotateAnticlockwiseBold from '@solar-icons/svelte/bold/rotate-anticlockwise';
         import AltArrowRightBold from '@solar-icons/svelte/bold/alt-arrow-right';
+        import { t } from '$lib/i18n';
 
         const items = [
-                { slug: 'help', label: 'Помощь', icon: QuestionCircleBold },
-                { slug: 'privacy', label: 'Политика конфиденциальности', icon: ShieldMinimalisticBold },
-                { slug: 'offer', label: 'Публичная оферта', icon: DocumentTextBold },
-                { slug: 'refund', label: 'Политика возврата', icon: RotateAnticlockwiseBold },
+                { slug: 'help', label: 'menu.help', icon: QuestionCircleBold },
+                { slug: 'privacy', label: 'menu.privacy', icon: ShieldMinimalisticBold },
+                { slug: 'offer', label: 'menu.offer', icon: DocumentTextBold },
+                { slug: 'refund', label: 'menu.refund', icon: RotateAnticlockwiseBold },
         ];
 
         function onKeydown(event: KeyboardEvent) {
@@ -28,7 +29,7 @@
                 <!-- весь фон блюрится, акцент на окне меню -->
                 <button
                         type="button"
-                        aria-label="Закрыть меню"
+                        aria-label={t('menu.close')}
                         class="absolute inset-0 h-full w-full cursor-default bg-night/55 backdrop-blur-2xl"
                         transition:fade={{ duration: 240 }}
                         onclick={closeMenu}
@@ -41,7 +42,7 @@
                 >
                         <nav
                                 class="overflow-hidden rounded-[26px] border border-line bg-panel/85 shadow-[0_28px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl"
-                                aria-label="Разделы документов"
+                                aria-label={t('menu.sections')}
                         >
                                 {#each items as item, i (item.slug)}
                                         {@const Icon = item.icon}
@@ -59,13 +60,13 @@
                                                 >
                                                         <Icon class="size-[18px]" />
                                                 </span>
-                                                <span class="flex-1 text-[14.5px] leading-snug font-medium">{item.label}</span>
+                                                <span class="flex-1 text-[14.5px] leading-snug font-medium">{t(item.label)}</span>
                                                 <AltArrowRightBold class="size-4 shrink-0 text-faint" />
                                         </a>
                                 {/each}
                         </nav>
                         <p class="mt-4 text-center text-[11px] font-medium tracking-wide text-faint">
-                                LIME VPN · сборка 0.1.0
+                                {t('menu.build')}
                         </p>
                 </div>
         </div>

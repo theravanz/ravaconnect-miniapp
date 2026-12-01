@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import Header from '$lib/components/Header.svelte';
 	import QuickActions from '$lib/components/QuickActions.svelte';
 	import TrafficStats from '$lib/components/TrafficStats.svelte';
@@ -10,10 +11,10 @@
 </script>
 
 <svelte:head>
-	<title>LIME VPN — Главная</title>
+	<title>{t('brand.name')} — {t('nav.home')}</title>
 	<meta
 		name="description"
-		content="Личный кабинет подписки: срок действия, трафик и подключение."
+		content={t('profile.noConnectionText')}
 	/>
 </svelte:head>
 

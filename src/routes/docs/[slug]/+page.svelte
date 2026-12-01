@@ -2,21 +2,21 @@
         import SubHeader from '$lib/components/SubHeader.svelte';
         import Placeholder from '$lib/components/Placeholder.svelte';
         import DocumentTextBold from '@solar-icons/svelte/bold/document-text';
+        import { t } from '$lib/i18n';
 
         let { data } = $props();
 </script>
 
 <svelte:head>
-        <title>LIME VPN — {data.doc.title}</title>
+        <title>{t('brand.name')} — {t(`docs.${data.slug}Title`)}</title>
 </svelte:head>
 
-<SubHeader title={data.doc.title} subtitle="Официальная документация" />
+<SubHeader title={t(`docs.${data.slug}Title`)} subtitle={t('docs.subtitle')} />
 
 <Placeholder
-        badge="заглушка"
-        title="Документация появится позже"
-        text={data.doc.description +
-                ' Полная официальная версия документа будет опубликована в этом разделе.'}
+        badge={t('docs.badge')}
+        title={t('docs.title')}
+        text={`${t(`docs.${data.slug}Description`)} ${t('docs.description')}`}
 >
         {#snippet icon()}
                 <DocumentTextBold class="size-7" />

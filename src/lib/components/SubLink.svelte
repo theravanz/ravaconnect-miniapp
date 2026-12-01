@@ -4,6 +4,7 @@
         import CheckBold from '@solar-icons/svelte/bold/check';
         import { haptic } from '$lib/telegram';
         import { showToast } from '$lib/stores/app.svelte';
+        import { t } from '$lib/i18n';
 
         let { url }: { url: string } = $props();
 
@@ -38,7 +39,7 @@
                 }
                 copied = true;
                 haptic('success');
-                showToast('Ссылка скопирована', 'link');
+                showToast(t('sublink.copy'), 'link');
                 setTimeout(() => (copied = false), 2200);
         }
 </script>
@@ -51,7 +52,7 @@
         onpointerdown={reveal}
         onclick={copy}
         data-no-impulse
-        aria-label="Ссылка подключения — нажмите, чтобы показать и скопировать"
+        aria-label={t('sublink.copyHint')}
 >
         <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-lime/10 text-lime">
                 <LinkMinimalisticBold class="size-[18px]" />
@@ -59,7 +60,7 @@
 
         <span class="min-w-0 flex-1">
                 <span class="block text-[10.5px] font-semibold tracking-[0.14em] text-faint uppercase">
-                        Ссылка подключения
+                        {t('sublink.title')}
                 </span>
                 <span
                         class="mt-0.5 block truncate text-[13.5px] font-medium transition-all duration-300 {revealed

@@ -1,37 +1,13 @@
 /**
- * Русская локализация: склонения, форматы байт и дат.
- * Месяцы заданы явно, чтобы не зависеть от ICU в рантайме Docker-образа.
+ * Locale-aware formatting for byte counts, dates, and subscription duration.
  */
+import { ui } from '$lib/stores/app.svelte';
 
-const MONTHS_GEN = [
-        'января',
-        'февраля',
-        'марта',
-        'апреля',
-        'мая',
-        'июня',
-        'июля',
-        'августа',
-        'сентября',
-        'октября',
-        'ноября',
-        'декабря',
-] as const;
+const LOCALES = { ru: 'ru-RU', en: 'en-US', de: 'de-DE' } as const;
 
-const MONTHS_SHORT = [
-        'янв',
-        'фев',
-        'мар',
-        'апр',
-        'май',
-        'июн',
-        'июл',
-        'авг',
-        'сен',
-        'окт',
-        'ноя',
-        'дек',
-] as const;
+export function formatNumber(value: number): string {
+	return new Intl.NumberFormat(LOCALES[ui.language]).format(value);
+}
 
 /** day / дня / дней — month / месяца / месяцев — год / года / лет и т.п. */
 export function pluralRu(n: number, forms: [string, string, string]): string {
@@ -43,71 +19,108 @@ export function pluralRu(n: number, forms: [string, string, string]): string {
         return forms[2];
 }
 
-const DAY_FORMS: [string, string, string] = ['день', 'дня', 'дней'];
-
-function parseDate(value: string): Date {
-        return new Date(value.length <= 10 ? `${value}T00:00:00` : value);
+function parseDate(value: string | number): Date {
+        return typeof value === 'number'
+                ? new Date(value)
+                : new Date(value.length <= 10 ? `${value}T00:00:00` : value);
 }
 
 /** «12,4 ГБ» / «640 МБ» — десятичные ГБ (как в тарифах), с русской запятой, без хвостового нуля. */
 export function formatBytes(bytes: number): string {
+        const locale = LOCALES[ui.language];
         if (bytes >= 1e9) {
-                const gb = Math.round((bytes / 1e9) * 10) / 10;
-                return `${String(gb).replace('.', ',')} ГБ`;
+                const gb = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(bytes / 1e9);
+                return `${gb} ${ui.language === 'ru' ? 'ГБ' : 'GB'}`;
         }
-        return `${Math.max(0, Math.round(bytes / 1e6))} МБ`;
+        const mb = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(Math.max(0, bytes / 1e6));
+        return `${mb} ${ui.language === 'ru' ? 'МБ' : 'MB'}`;
 }
 
-/** «6 апреля» */
-export function formatDayMonth(value: string): string {
+export function formatDayMonth(value: string | number): string {
         const d = parseDate(value);
-        return `${d.getDate()} ${MONTHS_GEN[d.getMonth()]}`;
+        return new Intl.DateTimeFormat(LOCALES[ui.language], { day: 'numeric', month: 'long' }).format(d);
 }
 
-/** «18 июня 2027» */
 export function formatFullDate(value: string): string {
         const d = parseDate(value);
-        return `${d.getDate()} ${MONTHS_GEN[d.getMonth()]} ${d.getFullYear()}`;
+        return new Intl.DateTimeFormat(LOCALES[ui.language], {
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric',
+        }).format(d);
 }
 
-/** «6 апр» */
 export function formatDayMonthShort(value: string): string {
         const d = parseDate(value);
-        return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
+        return new Intl.DateTimeFormat(LOCALES[ui.language], {
+                day: 'numeric',
+                month: 'short',
+        }).format(d);
 }
 
-/** Короткое название месяца для подписи под сеткой/графиком. */
 export function monthShortOf(value: string): string {
-        return MONTHS_SHORT[parseDate(value).getMonth()];
+        return new Intl.DateTimeFormat(LOCALES[ui.language], { month: 'short' }).format(parseDate(value));
 }
 
-/** Крупная цифра с корректным склонением: год/года/лет, месяц/месяца/месяцев, день/дня/дней. */
+export function formatDuration(count: number, unit: 'year' | 'month' | 'day'): string {
+        if (ui.language === 'ru') {
+                const forms: Record<'year' | 'month' | 'day', [string, string, string]> = {
+                        year: ['год', 'года', 'лет'],
+                        month: ['месяц', 'месяца', 'месяцев'],
+                        day: ['день', 'дня', 'дней'],
+                };
+                return `${count} ${pluralRu(count, forms[unit])}`;
+        }
+        if (ui.language === 'de') {
+                const units = { year: 'Jahr', month: 'Monat', day: 'Tag' };
+                return `${count} ${units[unit]}${count === 1 ? '' : 'e'}`;
+        }
+        const units = { year: 'year', month: 'month', day: 'day' };
+        return `${count} ${units[unit]}${count === 1 ? '' : 's'}`;
+}
+
+export function formatExtraDays(count: number): string {
+        if (ui.language === 'ru') {
+                return `и ещё ${formatDuration(count, 'day')}`;
+        }
+        if (ui.language === 'de') {
+                return `und ${formatDuration(count, 'day')} zusätzlich`;
+        }
+        return `and ${formatDuration(count, 'day')} more`;
+}
+
+/** Split remaining subscription time into a count, unit and optional localized remainder. */
 export function expiryDisplay(totalDays: number): {
         value: number;
         word: string;
         extra: string | null;
+        extraDays: number;
 } {
+        const unit: 'year' | 'month' | 'day' =
+                totalDays >= 365 ? 'year' : totalDays >= 60 ? 'month' : 'day';
+        const unitCount =
+                unit === 'year' ? Math.floor(totalDays / 365) : unit === 'month' ? Math.floor(totalDays / 30) : totalDays;
+        const rest = totalDays - (unit === 'year' ? unitCount * 365 : unit === 'month' ? unitCount * 30 : unitCount);
         if (totalDays >= 365) {
-                const years = Math.floor(totalDays / 365);
-                const rest = totalDays - years * 365;
                 return {
-                        value: years,
-                        word: pluralRu(years, ['год', 'года', 'лет']),
-                        extra: rest > 0 ? `и ещё ${rest} ${pluralRu(rest, DAY_FORMS)}` : null,
+                        value: unitCount,
+                        word: formatDuration(unitCount, 'year').replace(/^\d+\s*/, ''),
+                        extra: rest > 0 ? formatExtraDays(rest) : null,
+                        extraDays: rest,
                 };
         }
         if (totalDays >= 60) {
-                const months = Math.floor(totalDays / 30);
-                const rest = totalDays - months * 30;
                 return {
-                        value: months,
-                        word: pluralRu(months, ['месяц', 'месяца', 'месяцев']),
-                        extra: rest > 0 ? `и ещё ${rest} ${pluralRu(rest, DAY_FORMS)}` : null,
+                        value: unitCount,
+                        word: formatDuration(unitCount, 'month').replace(/^\d+\s*/, ''),
+                        extra: rest > 0 ? formatExtraDays(rest) : null,
+                        extraDays: rest,
                 };
         }
         return {
-                value: totalDays,
-                word: pluralRu(totalDays, DAY_FORMS),
+                value: unitCount,
+                word: formatDuration(unitCount, 'day').replace(/^\d+\s*/, ''),
                 extra: null,
+                extraDays: 0,
         };
 }

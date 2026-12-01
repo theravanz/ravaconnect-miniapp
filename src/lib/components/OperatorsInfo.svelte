@@ -8,6 +8,7 @@
         import CloseBold from '@solar-icons/svelte/bold/close';
         import InfoCircleBold from '@solar-icons/svelte/bold/info-circle';
         import { haptic } from '$lib/telegram';
+        import { t } from '$lib/i18n';
 
         let { open = $bindable(false) }: { open?: boolean } = $props();
 
@@ -27,7 +28,7 @@
         <div class="fixed inset-0 z-[60] flex items-center justify-center px-6">
                 <button
                         type="button"
-                        aria-label="Закрыть"
+                        aria-label={t('operators.close')}
                         class="absolute inset-0 h-full w-full cursor-default bg-night/60 backdrop-blur-xl"
                         transition:fade={{ duration: 200 }}
                         onclick={close}
@@ -39,7 +40,7 @@
                         out:fade={{ duration: 160 }}
                         role="dialog"
                         aria-modal="true"
-                        aria-label="Поддерживаемые операторы"
+                        aria-label={t('operators.aria')}
                 >
                         <div class="flex items-start justify-between gap-3">
                                 <span
@@ -50,18 +51,16 @@
                                 <button
                                         type="button"
                                         class="tap -mt-1 -mr-1 flex size-9 items-center justify-center rounded-full bg-white/[0.06] text-dim"
-                                        aria-label="Закрыть"
+                                        aria-label={t('operators.close')}
                                         onclick={close}
                                 >
                                         <CloseBold class="size-[16px]" />
                                 </button>
                         </div>
 
-                        <h3 class="mt-3 text-[16px] font-semibold tracking-tight">Операторы LTE</h3>
+                        <h3 class="mt-3 text-[16px] font-semibold tracking-tight">{t('operators.title')}</h3>
                         <p class="mt-2 text-[13.5px] leading-relaxed text-dim">
-                                Поддерживаются почти все операторы — не только Билайн, Т2, Мегафон и МТС,
-                                но и региональные. Доступность LTE-трафика у конкретного оператора
-                                не гарантируется: она зависит от покрытия и политики оператора связи.
+                                {t('operators.description')}
                         </p>
 
                         <button
@@ -69,7 +68,7 @@
                                 class="accent-btn tap mt-4 w-full rounded-2xl py-3 text-[14px] font-bold"
                                 onclick={close}
                         >
-                                Понятно
+                                {t('operators.dismiss')}
                         </button>
                 </div>
         </div>

@@ -10,7 +10,7 @@
  *  - в UI показываем выгоду в рублях, проценты — чуть правее.
  */
 
-import { pluralRu } from './utils/format';
+import { formatDuration } from './utils/format';
 
 export type PlanId = 'LITE' | 'BASIC' | 'PRO' | 'ULTRA' | 'CUSTOM';
 export type DurationMonths = 1 | 3 | 6 | 12;
@@ -77,7 +77,7 @@ export const CUSTOM_RANGE = { min: 199, max: 1599 };
 /* ─────────────────────────── Длительность ─────────────────────────── */
 
 export function durationLabel(months: DurationMonths): string {
-        return `${months} ${pluralRu(months, ['месяц', 'месяца', 'месяцев'])}`;
+        return formatDuration(months, 'month');
 }
 
 /**

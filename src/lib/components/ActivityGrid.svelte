@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { formatBytes, formatDayMonth, monthShortOf } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 	import type { TrafficPoint } from '$lib/types';
 
 	let { history }: { history: TrafficPoint[] } = $props();
@@ -93,7 +94,7 @@
 									tabindex="-1"
 									aria-label="{cell.date}: {cell.bytes > 0
 										? formatBytes(cell.bytes)
-										: 'нет трафика'}"
+										: t('traffic.noTraffic')}"
 									class="animate-cell-in flex size-[13px] items-center justify-center rounded-[4px] transition-transform duration-200 {flat
 										? 'bg-white/[0.05]'
 										: LEVEL_CLASSES[level]} {selected?.date === cell.date
@@ -129,7 +130,9 @@
 		<p class="min-w-0 truncate text-[11.5px] text-dim">
 			{#if active}
 				<span class="font-medium text-fog">{formatDayMonth(active.date)}</span>
-				· {active.bytes > 0 ? `${formatBytes(active.bytes)} трафика` : 'без трафика'}
+				· {active.bytes > 0
+					? `${formatBytes(active.bytes)} ${t('traffic.trafficSuffix')}`
+					: t('traffic.noTraffic')}
 			{/if}
 		</p>
 		<div class="flex shrink-0 items-center gap-1.5">

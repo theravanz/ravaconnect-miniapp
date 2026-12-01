@@ -114,14 +114,6 @@
                         ></div>
                 </div>
 
-                <!-- стопы: тёмные деления, видны и на лаймовой заливке, и на треке -->
-                {#each steps as step, i (step.label)}
-                        <span
-                                class="absolute top-1/2 size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-night/75"
-                                style:left="{(i / (steps.length - 1)) * 100}%"
-                        ></span>
-                {/each}
-
                 <!-- бегунок -->
                 <span
                         class="absolute top-1/2 size-[24px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_16px_rgba(159,232,112,0.6),0_2px_8px_rgba(0,0,0,0.45)] ring-2 ring-lime transition-transform duration-150 {dragging
