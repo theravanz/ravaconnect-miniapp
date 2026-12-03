@@ -1,0 +1,242 @@
+/**
+ * Клиентское состояние сессии мини-приложения.
+ *
+ * Данные загружаются с /api/session: сервер проверяет Telegram initData,
+ * читает подписку из базы бота и Remnawave. Вне Telegram остаётся
+ * демо-состояние, которое пришло из SSR (+page.server.ts).
+ */
+
+import { SvelteURLSearchParams } from 'svelte/reactivity';
+import { showToast } from '$lib/stores/app.svelte';
+import { setCatalog } from '$lib/stores/catalog.svelte';
+import { getWebApp, haptic } from '$lib/telegram';
+import type { DurationMonths, PlanId } from '$lib/tariffs';
+import type { SessionPayload } from '$lib/types';
+
+interface PaymentItem {
+	id: string;
+	orderId: string | null;
+	amount: number;
+	kind: string;
+	status: string;
+	createdAt: string;
+}
+
+export type { PaymentItem };
+
+interface SessionState {
+	loading: boolean;
+	ready: boolean;
+	payload: SessionPayload | null;
+	error: string | null;
+	purchasing: boolean;
+	pendingOrder: string | null;
+	history: PaymentItem[] | null;
+}
+
+export const session = $state<SessionState>({
+	loading: false,
+	ready: false,
+	payload: null,
+	error: null,
+	purchasing: false,
+	pendingOrder: null,
+	history: null,
+});
+
+function initData(): string {
+	return getWebApp()?.initData ?? '';
+}
+
+export function isTelegram(): boolean {
+	return Boolean(initData());
+}
+
+function authHeaders(): HeadersInit {
+	return { Authorization: `tma ${initData()}` };
+}
+
+export async function refreshSession(): Promise<SessionPayload | null> {
+	if (!isTelegram()) {
+		session.ready = true;
+		return null;
+	}
+
+	session.loading = true;
+	try {
+		const res = await fetch('/api/session', {
+			headers: authHeaders(),
+			cache: 'no-store',
+		});
+		const data = (await res.json().catch(() => ({}))) as SessionPayload | { error?: string };
+		if (!res.ok) throw new Error(('error' in data && data.error) || `HTTP ${res.status}`);
+		session.payload = data as SessionPayload;
+		setCatalog(session.payload.catalog);
+		session.error = null;
+		return session.payload;
+	} catch (error) {
+		const message = error instanceof Error ? error.message : 'Не удалось загрузить данные';
+		session.error = message;
+		console.error('[session] refresh failed:', message);
+		return null;
+	} finally {
+		session.loading = false;
+		session.ready = true;
+	}
+}
+
+/** История платежей из базы бота (последние 30). */
+export async function refreshHistory(): Promise<PaymentItem[] | null> {
+	if (!isTelegram()) return null;
+	try {
+		const res = await fetch('/api/history', {
+			headers: authHeaders(),
+			cache: 'no-store',
+		});
+		const data = (await res.json().catch(() => ({}))) as
+			{ items?: PaymentItem[] } | { error?: string };
+		if (!res.ok) throw new Error(('error' in data && data.error) || `HTTP ${res.status}`);
+		session.history = (data as { items?: PaymentItem[] }).items ?? [];
+		return session.history;
+	} catch (error) {
+		console.warn('[session] history failed:', error);
+		return null;
+	}
+}
+
+export interface PurchaseRequest {
+	planId: PlanId;
+	months: DurationMonths;
+	devices?: number;
+	trafficIdx?: number;
+	lteIdx?: number;
+	paymentMethod: 'card' | 'sbp' | 'crypto';
+	/** Промокод, если пользователь его ввёл. */
+	promo?: string;
+}
+
+export async function purchase(
+	input: PurchaseRequest,
+): Promise<{ paymentUrl: string; orderId: string; amount: number }> {
+	if (!isTelegram()) throw new Error('Покупка доступна только внутри Telegram');
+	session.purchasing = true;
+	try {
+		const res = await fetch('/api/purchase', {
+			method: 'POST',
+			headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+			body: JSON.stringify(input),
+		});
+		const data = (await res.json().catch(() => ({}))) as
+			{ paymentUrl: string; orderId: string; amount: number } | { error?: string };
+		if (!res.ok) throw new Error(('error' in data && data.error) || `HTTP ${res.status}`);
+		const result = data as { paymentUrl: string; orderId: string; amount: number };
+		session.pendingOrder = result.orderId;
+		return result;
+	} finally {
+		session.purchasing = false;
+	}
+}
+
+export async function checkOrder(orderId: string): Promise<'pending' | 'paid' | 'failed' | null> {
+	if (!isTelegram()) return null;
+	try {
+		const res = await fetch(`/api/purchase/${encodeURIComponent(orderId)}`, {
+			headers: authHeaders(),
+			cache: 'no-store',
+		});
+		const data = (await res.json().catch(() => ({}))) as { status?: string } | { error?: string };
+		if (!res.ok) return null;
+		return (data as { status?: 'pending' | 'paid' | 'failed' }).status ?? null;
+	} catch {
+		return null;
+	}
+}
+
+let pollTimer: ReturnType<typeof setTimeout> | null = null;
+let pollStartedAt = 0;
+
+/** Опрашивает статус платежа; после оплаты обновляет сессию. */
+export function watchOrder(orderId: string, timeoutMs = 600_000): void {
+	if (pollTimer) clearTimeout(pollTimer);
+	pollStartedAt = Date.now();
+	session.pendingOrder = orderId;
+
+	const tick = async () => {
+		if (session.pendingOrder !== orderId) return;
+		const status = await checkOrder(orderId);
+
+		if (status === 'paid') {
+			session.pendingOrder = null;
+			haptic('success');
+			showToast('Оплата получена — подписка обновлена', 'check');
+			await refreshSession();
+			void refreshHistory();
+			cleanPaymentQuery();
+			return;
+		}
+
+		if (status === 'failed') {
+			session.pendingOrder = null;
+			haptic('error');
+			showToast('Платёж не прошёл', 'info');
+			cleanPaymentQuery();
+			return;
+		}
+
+		if (Date.now() - pollStartedAt > timeoutMs) {
+			session.pendingOrder = null;
+			showToast('Платёж ещё обрабатывается — проверьте позже', 'info');
+			return;
+		}
+
+		pollTimer = setTimeout(tick, 3_000);
+	};
+
+	pollTimer = setTimeout(tick, 2_000);
+}
+
+function cleanPaymentQuery(): void {
+	try {
+		const url = new URL(window.location.href);
+		url.searchParams.delete('payment');
+		url.searchParams.delete('order');
+		window.history.replaceState({}, '', url.toString());
+	} catch {
+		// ignore
+	}
+}
+
+/** Возврат из Platega: проверяем заказ из query string и запускаем опрос. */
+export function handlePaymentReturn(): void {
+	if (typeof window === 'undefined') return;
+	const params = new SvelteURLSearchParams(window.location.search);
+	const order = params.get('order');
+	const payment = params.get('payment');
+	if (payment === 'success' && order) {
+		watchOrder(order);
+	} else if (payment === 'failed') {
+		showToast('Оплата отменена или не прошла', 'info');
+		cleanPaymentQuery();
+	}
+}
+
+export async function removeDevice(hwid: string): Promise<boolean> {
+	if (!isTelegram()) return false;
+	try {
+		const res = await fetch(`/api/devices/${encodeURIComponent(hwid)}`, {
+			method: 'DELETE',
+			headers: authHeaders(),
+		});
+		if (!res.ok) throw new Error(`HTTP ${res.status}`);
+		if (session.payload) {
+			session.payload.devices = session.payload.devices.filter((device) => device.hwid !== hwid);
+		}
+		haptic('warning');
+		showToast('Устройство отвязано', 'info');
+		return true;
+	} catch (error) {
+		console.error('[session] remove device failed:', error);
+		showToast('Не удалось отвязать устройство', 'info');
+		return false;
+	}
+}

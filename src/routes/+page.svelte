@@ -6,8 +6,13 @@
 	import SubLink from '$lib/components/SubLink.svelte';
 	import ConnectButton from '$lib/components/ConnectButton.svelte';
 	import ActivityCard from '$lib/components/ActivityCard.svelte';
+	import { session } from '$lib/stores/session.svelte';
+	import type { SubscriptionBundle } from '$lib/types';
 
 	let { data } = $props();
+
+	/* Сначала показываем SSR-данные (демо вне Telegram), затем — реальные. */
+	const bundle = $derived((session.payload?.bundle ?? data.bundle) as SubscriptionBundle);
 </script>
 
 <svelte:head>
@@ -22,18 +27,22 @@
 
 <div class="mt-5 space-y-4">
 	<div class="animate-rise" style:animation-delay="40ms">
-		<QuickActions bundle={data.bundle} />
+		<QuickActions {bundle} />
 	</div>
 	<div class="animate-rise" style:animation-delay="110ms">
-		<TrafficStats mobile={data.bundle.traffic.mobile} base={data.bundle.traffic.base} />
+		<TrafficStats mobile={bundle.traffic.mobile} base={bundle.traffic.base} />
 	</div>
 	<div class="animate-rise" style:animation-delay="170ms">
-		<SubLink url={data.bundle.subscriptionUrl} />
+		{#if bundle.subscriptionUrl}
+			<SubLink url={bundle.subscriptionUrl} />
+		{/if}
 	</div>
 	<div class="animate-rise" style:animation-delay="230ms">
-		<ConnectButton url={data.bundle.subscriptionUrl} />
+		{#if bundle.subscriptionUrl}
+			<ConnectButton url={bundle.subscriptionUrl} />
+		{/if}
 	</div>
 	<div class="animate-rise" style:animation-delay="290ms">
-		<ActivityCard history={data.bundle.history} />
+		<ActivityCard history={bundle.history} />
 	</div>
 </div>

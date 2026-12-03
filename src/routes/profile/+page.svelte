@@ -11,13 +11,25 @@
 	import ProfileExtras from '$lib/components/ProfileExtras.svelte';
 	import ServerMapCard from '$lib/components/ServerMapCard.svelte';
 	import { showToast, toggleMenu, ui } from '$lib/stores/app.svelte';
+	import { session } from '$lib/stores/session.svelte';
 	import { getIdentity, haptic } from '$lib/telegram';
 	import { formatFullDate } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	const identity = $state(getIdentity());
+	const identity = $derived(
+		session.payload
+			? {
+					displayName: session.payload.user.displayName,
+					username: session.payload.user.username ?? `id${session.payload.user.telegramId}`,
+					telegramId: session.payload.user.telegramId,
+					photoUrl: session.payload.user.photoUrl,
+					source: 'telegram' as const,
+				}
+			: getIdentity(),
+	);
+	const bundle = $derived(session.payload?.bundle ?? data.bundle);
 	const initials = $derived(
 		(identity.displayName || 'RC')
 			.trim()
@@ -112,12 +124,12 @@
 	</div>
 </section>
 
-{#if data.bundle.plan}
+{#if bundle.plan}
 	<section class="mt-5 flex items-center justify-between gap-3 rounded-[22px] border border-lime/20 bg-lime/[0.06] p-4">
 		<div>
 			<p class="text-[10px] font-semibold tracking-[0.12em] text-lime/70 uppercase">{t('profile.activePlan')}</p>
-			<p class="mt-1 font-display text-[18px] font-bold text-white">{data.bundle.plan}</p>
-			<p class="mt-1 text-[11px] text-dim">{t('profile.activeUntil')} {formatFullDate(data.bundle.expiresAt)}</p>
+			<p class="mt-1 font-display text-[18px] font-bold text-white">{bundle.plan}</p>
+			<p class="mt-1 text-[11px] text-dim">{t('profile.activeUntil')} {formatFullDate(bundle.expiresAt)}</p>
 		</div>
 		<a
 			href={resolve('/tariffs')}

@@ -33,9 +33,12 @@ export interface PurchaseSheetState {
 	months: DurationMonths;
 	currentPlanId?: PlanId | null;
 	monthly?: number;
+	/** Для CUSTOM: выбранное число устройств и позиции ползунков. */
+	devices?: number;
+	trafficIdx?: number;
+	lteIdx?: number;
 }
 
-export type PaymentMethod = 'card' | 'sbp' | 'stars' | 'crypto';
 export type Language = 'ru' | 'en' | 'de';
 export type Theme = 'system' | 'dark' | 'light';
 
@@ -46,21 +49,6 @@ export interface WalletTransaction {
 	kind: 'topup' | 'subscription' | 'referral';
 	status: 'completed' | 'pending';
 	date: number;
-}
-
-export interface AppDevice {
-	id: string;
-	name: string;
-	platform: string;
-	lastActive: string;
-}
-
-export interface PendingPayment {
-	id: string;
-	amount: number;
-	title: string;
-	method: PaymentMethod;
-	status: 'pending';
 }
 
 export interface TrafficDetail {
@@ -82,8 +70,6 @@ export const ui = $state({
 	purchaseSheet: null as PurchaseSheetState | null,
 	trafficSheet: null as TrafficDetail | null,
 	balance: 741,
-	extraTrafficGb: 0,
-	extraDeviceSlots: 0,
 	language: 'ru' as Language,
 	theme: 'dark' as Theme,
 	notificationsEnabled: true,
@@ -113,81 +99,12 @@ export const ui = $state({
 			date: Date.now(),
 		},
 	] as WalletTransaction[],
-	devices: [
-		{ id: 'iphone', name: 'iPhone 15 Pro', platform: 'iOS', lastActive: 'now' },
-		{ id: 'macbook', name: 'MacBook Air', platform: 'macOS', lastActive: 'today-12:40' },
-		{ id: 'ipad', name: 'iPad Air', platform: 'iPadOS', lastActive: 'yesterday' },
-	] as AppDevice[],
-	pendingPayment: null as PendingPayment | null,
 	toast: null as ToastState | null,
 	/** Кнопка покупки над hotbar; null — скрыта. */
 	purchase: null as PurchaseCta | null,
 });
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-let transactionSequence = 0;
-const PENDING_PAYMENT_KEY = 'lime-pending-payment';
-
-export function addWalletTransaction(transaction: Omit<WalletTransaction, 'id' | 'date'>): void {
-	ui.transactions.unshift({
-		...transaction,
-		id: `wallet-${Date.now()}-${++transactionSequence}`,
-		date: Date.now(),
-	});
-}
-
-export function chargeBalance(
-	amount: number,
-	title: string,
-	kind: WalletTransaction['kind'] = 'subscription',
-): boolean {
-	if (amount <= 0 || ui.balance < amount) return false;
-	ui.balance -= amount;
-	addWalletTransaction({ title, amount: -amount, kind, status: 'completed' });
-	return true;
-}
-
-function isPendingPayment(value: unknown): value is PendingPayment {
-	if (typeof value !== 'object' || value === null) return false;
-	const payment = value as Record<string, unknown>;
-	return (
-		typeof payment['id'] === 'string' &&
-		typeof payment['amount'] === 'number' &&
-		typeof payment['title'] === 'string' &&
-		typeof payment['method'] === 'string' &&
-		['card', 'sbp', 'stars', 'crypto'].includes(payment['method']) &&
-		payment['status'] === 'pending'
-	);
-}
-
-export function savePendingPayment(payment: PendingPayment | null): void {
-	ui.pendingPayment = payment;
-	if (typeof window === 'undefined') return;
-
-	try {
-		if (payment) window.sessionStorage.setItem(PENDING_PAYMENT_KEY, JSON.stringify(payment));
-		else window.sessionStorage.removeItem(PENDING_PAYMENT_KEY);
-	} catch (error) {
-		console.error('[wallet] не удалось сохранить статус платежа:', error);
-	}
-}
-
-export function restorePendingPayment(): void {
-	if (typeof window === 'undefined') return;
-
-	try {
-		const raw = window.sessionStorage.getItem(PENDING_PAYMENT_KEY);
-		if (!raw) return;
-		const payment: unknown = JSON.parse(raw);
-		if (!isPendingPayment(payment)) {
-			console.error('[wallet] сохранён некорректный статус платежа');
-			return;
-		}
-		ui.pendingPayment = payment;
-	} catch (error) {
-		console.error('[wallet] не удалось восстановить статус платежа:', error);
-	}
-}
 
 export function showToast(message: string, icon: ToastState['icon'] = 'check'): void {
 	ui.toast = { id: Date.now(), message, icon };

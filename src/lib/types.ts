@@ -1,8 +1,10 @@
-/** Название тарифного плана (позже придёт из Remnawave). */
-export type PlanName = 'LITE' | 'PRO' | 'ULTRA';
+/** Название тарифного плана в интерфейсе. */
+import type { TariffCatalog } from './tariffs';
+
+export type PlanName = 'LITE' | 'BASIC' | 'PRO' | 'ULTRA';
 
 /** Откуда получены данные подписки. */
-export type DataSource = 'remnawave' | 'mock';
+export type DataSource = 'remnawave' | 'bot' | 'mock';
 
 /** Часть трафика: использовано и лимит (null — безлимит). */
 export interface TrafficPart {
@@ -44,4 +46,47 @@ export interface Identity {
 	telegramId: string;
 	photoUrl: string | null;
 	source: 'telegram' | 'mock';
+}
+
+/** Состояние подписки из базы бота. */
+export type SubscriptionStatus = 'none' | 'trial' | 'active' | 'expired';
+
+export interface SubscriptionInfo {
+	status: SubscriptionStatus;
+	planKey: string | null;
+	planLabel: string | null;
+	devices: number;
+	expiresAt: string | null;
+}
+
+/** Устройство из Remnawave (HWID). */
+export interface VpnDeviceInfo {
+	hwid: string;
+	platform: string | null;
+	osVersion: string | null;
+	deviceModel: string | null;
+	lastActive: string | null;
+}
+
+/** Ответ GET /api/session. */
+export interface SessionPayload {
+	user: {
+		telegramId: string;
+		username: string | null;
+		displayName: string;
+		photoUrl: string | null;
+		isBanned: boolean;
+		/** Реферальный баланс из базы бота, ₽. */
+		referralBalance: number;
+	};
+	bundle: SubscriptionBundle;
+	subscription: SubscriptionInfo;
+	devices: VpnDeviceInfo[];
+	panel: {
+		enabled: boolean;
+		linked: boolean;
+		deviceLimit: number | null;
+	};
+	/** Актуальный каталог тарифов из базы бота. */
+	catalog: TariffCatalog;
 }

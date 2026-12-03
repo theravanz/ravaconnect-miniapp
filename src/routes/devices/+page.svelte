@@ -5,49 +5,43 @@
 	import AddBold from '@solar-icons/svelte/bold/add';
 	import TrashBinTrashBold from '@solar-icons/svelte/bold/trash-bin-trash';
 	import PageTitle from '$lib/components/PageTitle.svelte';
-	import { chargeBalance, showToast, ui } from '$lib/stores/app.svelte';
+	import { showToast } from '$lib/stores/app.svelte';
+	import { removeDevice, session } from '$lib/stores/session.svelte';
 	import { haptic } from '$lib/telegram';
-	import { PLANS } from '$lib/tariffs';
+	import { catalog } from '$lib/stores/catalog.svelte';
 	import { t } from '$lib/i18n';
+	import { formatDayMonth } from '$lib/utils/format';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	const devicePrice = 149;
+
+	/* Реальные устройства из Remnawave; вне Telegram — пусто. */
+	const devices = $derived(session.payload?.devices ?? []);
 	const deviceLimit = $derived(
-		(data.bundle.plan ? PLANS[data.bundle.plan].devices : 0) + ui.extraDeviceSlots,
+		session.payload?.panel.deviceLimit ??
+			session.payload?.subscription.devices ??
+			(data.bundle?.plan ? catalog.data.plans[data.bundle.plan]?.devices : 0) ?? 0,
 	);
 
-	function lastActiveLabel(value: string): string {
-		if (value === 'now') return t('devices.now');
-		if (value === 'yesterday') return t('devices.yesterday');
-		if (value.startsWith('today-')) return t('devices.todayAt', { time: value.slice(6) });
-		return value;
+	function lastActiveLabel(value: string | null): string {
+		if (!value) return '';
+		const date = new Date(value);
+		if (!Number.isFinite(date.getTime())) return '';
+		return formatDayMonth(date.toISOString());
+	}
+
+	function deviceName(device: (typeof devices)[number]): string {
+		return device.deviceModel || device.platform || t('devices.newPlatform');
 	}
 
 	function addDevice(): void {
-		if (ui.devices.length >= deviceLimit) return;
-		ui.devices = [
-			...ui.devices,
-			{
-				id: `device-${Date.now()}`,
-				name: t('devices.newName'),
-				platform: t('devices.newPlatform'),
-				lastActive: 'now',
-			},
-		];
-		haptic('success');
-		showToast(t('devices.added'), 'check');
+		haptic('light');
+		showToast('Откройте ссылку подключения на новом устройстве', 'info');
 	}
 
 	function buyDeviceSlot(): void {
-		if (!chargeBalance(devicePrice, t('devices.slotAdded'))) {
-			showToast(t('traffic.insufficient'), 'info');
-			void goto(resolve('/topup'));
-			return;
-		}
-		ui.extraDeviceSlots++;
-		haptic('success');
-		showToast(t('devices.slotAdded'), 'check');
+		haptic('medium');
+		void goto(resolve('/tariffs'));
 	}
 </script>
 
@@ -57,29 +51,31 @@
 
 <PageTitle
 	title={t('devices.title')}
-	subtitle={t('devices.connected', { count: ui.devices.length, limit: deviceLimit })}
+	subtitle={t('devices.connected', { count: devices.length, limit: deviceLimit })}
 />
 
 <section class="mt-5 space-y-3">
-	{#if ui.devices.length}
-		{#each ui.devices as device (device.id)}
+	{#if devices.length}
+		{#each devices as device (device.hwid)}
 			<article class="flex items-center gap-3 rounded-[22px] border border-line bg-panel p-4">
-				<span class="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-lime/10 text-lime">
+				<span
+					class="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-lime/10 text-lime"
+				>
 					<DevicesBold class="size-[21px]" />
 				</span>
 				<div class="min-w-0 flex-1">
-					<h2 class="truncate text-[14px] font-semibold text-fog">{device.name}</h2>
-					<p class="mt-1 text-[11px] text-dim">{device.platform} · {lastActiveLabel(device.lastActive)}</p>
+					<h2 class="truncate text-[14px] font-semibold text-fog">{deviceName(device)}</h2>
+					<p class="mt-1 text-[11px] text-dim">
+						{[device.platform, device.osVersion, lastActiveLabel(device.lastActive)]
+							.filter(Boolean)
+							.join(' · ')}
+					</p>
 				</div>
 				<button
 					type="button"
 					class="tap-sm flex size-10 shrink-0 items-center justify-center rounded-full bg-white/[0.05] text-dim transition-colors hover:bg-red-400/10 hover:text-red-300"
-					aria-label={t('devices.deleteNamed', { name: device.name })}
-					onclick={() => {
-						ui.devices = ui.devices.filter((item) => item.id !== device.id);
-						haptic('warning');
-						showToast(t('devices.removed'), 'info');
-					}}
+					aria-label={t('devices.deleteNamed', { name: deviceName(device) })}
+					onclick={() => removeDevice(device.hwid)}
 				>
 					<TrashBinTrashBold class="size-[18px]" />
 				</button>
@@ -98,17 +94,19 @@
 	<button
 		type="button"
 		class="accent-btn tap flex items-center justify-center gap-1.5 rounded-2xl px-2 py-3.5 text-[11px] font-bold disabled:opacity-40"
-		disabled={ui.devices.length >= deviceLimit}
+		disabled={devices.length >= deviceLimit}
 		onclick={addDevice}
 	>
-		<AddBold class="size-4" /> {t('devices.add')}
+		<AddBold class="size-4" />
+		{t('devices.add')}
 	</button>
 	<button
 		type="button"
 		class="tap flex items-center justify-center gap-1.5 rounded-2xl border border-line bg-panel px-2 py-3.5 text-[11px] font-semibold text-fog"
 		onclick={buyDeviceSlot}
 	>
-		<DevicesBold class="size-4 text-lime" /> {t('devices.slot', { price: devicePrice })}
+		<DevicesBold class="size-4 text-lime" />
+		{t('devices.moreSlots')}
 	</button>
 </div>
 

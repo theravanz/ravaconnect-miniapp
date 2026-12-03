@@ -1,19 +1,12 @@
 <script lang="ts">
 	import { fade, fly } from 'svelte/transition';
 	import { quintOut } from 'svelte/easing';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import CloseBold from '@solar-icons/svelte/bold/close';
-	import { chargeBalance, showToast, ui } from '$lib/stores/app.svelte';
-	import { haptic } from '$lib/telegram';
-	import { formatBytes, formatNumber } from '$lib/utils/format';
+	import CardBold from '@solar-icons/svelte/bold/card';
+	import { ui } from '$lib/stores/app.svelte';
+	import { formatBytes } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
-
-	const packs = [
-		{ gb: 5, price: 99 },
-		{ gb: 10, price: 169 },
-		{ gb: 20, price: 299 },
-	];
 
 	$effect(() => {
 		if (!ui.trafficSheet) return;
@@ -23,11 +16,7 @@
 		};
 	});
 
-	const totalLimit = $derived.by(() => {
-		const detail = ui.trafficSheet;
-		if (!detail?.part.limitBytes) return null;
-		return detail.part.limitBytes + (detail.type === 'mobile' ? ui.extraTrafficGb * 1e9 : 0);
-	});
+	const totalLimit = $derived(ui.trafficSheet?.part.limitBytes ?? null);
 	const remaining = $derived(
 		totalLimit === null || !ui.trafficSheet
 			? null
@@ -42,16 +31,7 @@
 		if (event.key === 'Escape' && ui.trafficSheet) close();
 	}
 
-	function buyPack(gb: number, price: number): void {
-		if (!chargeBalance(price, `${t('traffic.buyPack')} ${gb} GB`)) {
-			showToast(t('traffic.insufficient'), 'info');
-			close();
-			void goto(resolve('/topup'));
-			return;
-		}
-		ui.extraTrafficGb += gb;
-		haptic('success');
-		showToast(t('traffic.packAdded', { gb }), 'check');
+	function goToTariffs(): void {
 		close();
 	}
 </script>
@@ -59,7 +39,9 @@
 <svelte:window onkeydown={onKeydown} />
 
 {#if ui.trafficSheet}
-	<div class="fixed inset-0 z-[100] flex items-end justify-center bg-black/65 px-0 backdrop-blur-md sm:items-center sm:px-5">
+	<div
+		class="fixed inset-0 z-[100] flex items-end justify-center bg-black/65 px-0 backdrop-blur-md sm:items-center sm:px-5"
+	>
 		<button
 			type="button"
 			class="absolute inset-0 h-full w-full cursor-default"
@@ -116,40 +98,32 @@
 				<div class="mt-3 h-2 overflow-hidden rounded-full bg-white/[0.07]">
 					<div
 						class="h-full rounded-full bg-gradient-to-r from-lime/55 to-lime"
-						style:width={totalLimit
-							? `${Math.min(100, (ui.trafficSheet.part.usedBytes / totalLimit) * 100)}%`
-							: '100%'}
+						style:width={totalLimit === null
+							? '100%'
+							: totalLimit > 0
+								? `${Math.min(100, (ui.trafficSheet.part.usedBytes / totalLimit) * 100)}%`
+								: '0%'}
 					></div>
 				</div>
 				<p class="mt-2 text-[10px] text-faint">
-					{t('traffic.limit')} {totalLimit ? formatBytes(totalLimit) : t('common.noLimit')} · {t('traffic.monthlyLimit')}
+					{t('traffic.limit')}
+					{totalLimit !== null ? formatBytes(totalLimit) : t('common.noLimit')} · {t(
+						'traffic.monthlyLimit',
+					)}
 				</p>
 			</div>
 
-			{#if ui.trafficSheet.type === 'mobile'}
-				<div class="mt-5">
-					<div class="mb-3 flex items-baseline justify-between">
-						<h3 class="text-[14px] font-semibold text-white">{t('traffic.buyPack')}</h3>
-						<span class="text-[10px] text-dim">{t('traffic.balance')} {formatNumber(ui.balance)} ₽</span>
-					</div>
-					<div class="grid grid-cols-3 gap-2">
-						{#each packs as pack (pack.gb)}
-							<button
-								type="button"
-								class="rounded-2xl border border-lime/15 bg-lime/[0.055] px-2 py-3 text-center transition-colors hover:bg-lime/10"
-								onclick={() => buyPack(pack.gb, pack.price)}
-							>
-								<span class="block font-display text-[16px] font-bold text-lime">
-									{pack.gb} {ui.language === 'ru' ? 'ГБ' : 'GB'}
-								</span>
-								<span class="mt-1 block text-[11px] font-semibold text-white">
-									{formatNumber(pack.price)} ₽
-								</span>
-							</button>
-						{/each}
-					</div>
-				</div>
-			{/if}
+			<a
+				href={resolve('/tariffs')}
+				class="tap mt-5 flex items-center justify-between rounded-2xl border border-lime/15 bg-lime/[0.055] px-4 py-3.5"
+				onclick={goToTariffs}
+			>
+				<span class="text-[13px] font-semibold text-white">{t('traffic.needMore')}</span>
+				<span class="flex items-center gap-1.5 text-[12px] font-bold text-lime">
+					<CardBold class="size-4" />
+					{t('nav.tariffs')}
+				</span>
+			</a>
 		</div>
 	</div>
 {/if}

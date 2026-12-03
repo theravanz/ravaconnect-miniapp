@@ -7,19 +7,15 @@
 	import CloseBold from '@solar-icons/svelte/bold/close';
 	import ArrowRightBold from '@solar-icons/svelte/bold/arrow-right';
 	import AltArrowLeftBold from '@solar-icons/svelte/bold/alt-arrow-left';
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
-	import {
-		addWalletTransaction,
-		savePendingPayment,
-		showToast,
-		ui,
-		type PaymentMethod,
-	} from '$lib/stores/app.svelte';
-	import { haptic } from '$lib/telegram';
+	import { showToast, ui } from '$lib/stores/app.svelte';
+	import { purchase, watchOrder } from '$lib/stores/session.svelte';
+	import { haptic, openExternal } from '$lib/telegram';
 	import { t } from '$lib/i18n';
 	import { formatNumber } from '$lib/utils/format';
-	import { type PlanId, type DurationMonths, PLANS, planPricing, CUSTOM_RANGE } from '$lib/tariffs';
+	import { type PlanId, type DurationMonths, planPricing, customRange } from '$lib/tariffs';
+	import { catalog } from '$lib/stores/catalog.svelte';
+
+	type PaymentMethod = 'card' | 'sbp' | 'crypto';
 
 	interface Props {
 		open: boolean;
@@ -29,34 +25,41 @@
 		months: DurationMonths;
 		currentPlanId?: PlanId | null;
 		monthly?: number;
+		devices?: number;
+		trafficIdx?: number;
+		lteIdx?: number;
 	}
 
-	let { 
-		open, 
-		onclose, 
-		mode, 
-		planId, 
-		months, 
+	let {
+		open,
+		onclose,
+		mode,
+		planId,
+		months,
 		currentPlanId,
-		monthly
+		monthly,
+		devices,
+		trafficIdx,
+		lteIdx,
 	}: Props = $props();
 
 	let step = $state<1 | 2>(1);
 	let promoCode = $state('');
 	let paymentMethod = $state<PaymentMethod>('card');
+	let paying = $state(false);
 
-	// Безопасное получение данных плана
+	// Безопасное получение данных плана из актуального каталога бота
 	const plan = $derived.by(() => {
 		if (!planId) return null;
 		if (planId === 'CUSTOM')
-			return { id: 'CUSTOM' as const, monthly: monthly ?? CUSTOM_RANGE.min };
-		return PLANS[planId] || null;
+			return { id: 'CUSTOM' as const, monthly: monthly ?? catalog.data.custom.base };
+		return catalog.data.plans[planId] || null;
 	});
-	
+
 	// Вычисляем цену только если план определен
 	const pricing = $derived.by(() => {
 		if (!plan || !planId) return { total: 0, benefit: 0, rate: 0 };
-		return planPricing(plan.monthly, planId, months);
+		return planPricing(plan.monthly, planId, months, customRange(catalog.data.custom));
 	});
 
 	function close(): void {
@@ -81,49 +84,33 @@
 		}
 	});
 
-	const shortfall = $derived(Math.max(0, pricing.total - ui.balance));
+	const total = $derived(pricing.total);
 
-	function payFromBalance(): void {
-		ui.balance -= pricing.total;
-		addWalletTransaction({
-			title: `${t(mode === 'renew' ? 'upgrade.renew' : 'history.subscription')} ${planId} · ${t('tariffs.months', { count: months })}`,
-			amount: -pricing.total,
-			kind: 'subscription',
-			status: 'completed',
-		});
-		haptic('success');
-		showToast(t('purchase.payBalance'), 'check');
-		onclose();
-	}
-
-	function createPayment(): void {
-		const title = `${t(mode === 'renew' ? 'upgrade.renew' : 'tariffs.title')} ${planId} · ${t('tariffs.months', { count: months })}`;
-		const id = `payment-${Date.now()}`;
-		savePendingPayment({
-			id,
-			amount: shortfall,
-			title,
-			method: paymentMethod,
-			status: 'pending',
-		});
-		addWalletTransaction({
-			title: `${title} · ${paymentMethodLabel(paymentMethod)}`,
-			amount: -shortfall,
-			kind: 'subscription',
-			status: 'pending',
-		});
-		haptic('medium');
-		onclose();
-		void goto(resolve('/topup'));
-	}
-
-	function paymentMethodLabel(method: PaymentMethod): string {
-		return {
-			card: `PLATEGA · ${t('topup.card')}`,
-			sbp: `PLATEGA · ${t('topup.sbp')}`,
-			stars: `TELEGRAM ${t('topup.stars')}`,
-			crypto: `${t('topup.crypto')} 2328`,
-		}[method];
+	async function createPayment(): Promise<void> {
+		if (!planId || paying) return;
+		paying = true;
+		try {
+			const result = await purchase({
+				planId,
+				months,
+				devices,
+				trafficIdx,
+				lteIdx,
+				paymentMethod,
+				promo: promoCode.trim() || undefined,
+			});
+			haptic('success');
+			showToast(t('purchase.opened'), 'link');
+			openExternal(result.paymentUrl);
+			watchOrder(result.orderId);
+			onclose();
+		} catch (error) {
+			haptic('error');
+			const message = error instanceof Error ? error.message : t('purchase.error');
+			showToast(message, 'info');
+		} finally {
+			paying = false;
+		}
 	}
 
 	function handleBackdropClick(e: MouseEvent): void {
@@ -231,11 +218,7 @@
 						<div class="h-px bg-white/5 w-full"></div>
 						<div class="flex justify-between items-center text-[13px]">
 							<span class="text-white/40">{t('upgrade.payable')}</span>
-							<span class="font-bold text-lime">{formatNumber(pricing.total)} ₽</span>
-						</div>
-						<div class="flex justify-between items-center text-[13px]">
-							<span class="text-white/40">{t('upgrade.notEnough')}</span>
-							<span class="font-bold text-lime">{formatNumber(shortfall)} ₽</span>
+							<span class="font-bold text-lime">{formatNumber(total)} ₽</span>
 						</div>
 					</div>
 
@@ -250,14 +233,9 @@
 							<button
 								type="button"
 								class="accent-btn tap flex-[1.5] rounded-full py-4 text-[15px] font-bold"
-								onclick={() => {
-									if (shortfall === 0) payFromBalance();
-									else step = 2;
-								}}
+								onclick={() => (step = 2)}
 							>
-								{shortfall === 0
-									? `${t('upgrade.payBalance')} · ${formatNumber(pricing.total)} ₽`
-									: t('upgrade.continue')}
+								{t('upgrade.continue')}
 							</button>
 						</div>
 					{:else}
@@ -272,7 +250,7 @@
 							</button>
 							<div>
 								<h3 class="text-[17px] font-semibold text-white">{t('upgrade.paymentMethod')}</h3>
-								<p class="text-[12px] text-white/45">{t('upgrade.missingAmount', { amount: formatNumber(shortfall) })}</p>
+								<p class="text-[12px] text-white/45">{t('upgrade.payable')}: {formatNumber(total)} ₽</p>
 							</div>
 						</div>
 
@@ -291,8 +269,7 @@
 							{#each [
 								{ id: 'card', title: 'PLATEGA', subtitle: t('topup.card') },
 								{ id: 'sbp', title: 'PLATEGA', subtitle: t('topup.sbp') },
-								{ id: 'stars', title: 'TELEGRAM', subtitle: t('topup.stars') },
-								{ id: 'crypto', title: t('topup.crypto'), subtitle: '2328' },
+								{ id: 'crypto', title: 'PLATEGA', subtitle: t('topup.crypto') },
 							] as method (method.id)}
 								<button
 									type="button"
@@ -310,13 +287,16 @@
 
 						<button
 							type="button"
-							class="accent-btn tap mt-6 w-full rounded-full py-4 text-[15px] font-bold"
+							class="accent-btn tap mt-6 w-full rounded-full py-4 text-[15px] font-bold disabled:opacity-60"
+							disabled={paying}
 							onclick={createPayment}
 						>
-							{t('upgrade.pay', { amount: formatNumber(shortfall) })}
+							{paying
+								? t('purchase.creating')
+								: t('upgrade.pay', { amount: formatNumber(total) })}
 						</button>
 						<p class="mt-2 pb-2 text-center text-[10px] text-white/30">
-							{t('upgrade.demo')}
+							{t('purchase.secure')}
 						</p>
 					{/if}
 				</div>

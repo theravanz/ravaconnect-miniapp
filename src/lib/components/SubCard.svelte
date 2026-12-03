@@ -3,6 +3,7 @@
 	import AltArrowLeftBold from '@solar-icons/svelte/bold/alt-arrow-left';
 	import { resolve } from '$app/paths';
 	import { ui } from '$lib/stores/app.svelte';
+	import { session } from '$lib/stores/session.svelte';
 	import { formatDayMonth, formatNumber, expiryDisplay } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
 	import type { SubscriptionBundle } from '$lib/types';
@@ -48,9 +49,15 @@
 			aria-hidden={showBalance}
 			inert={showBalance}
 		>
-			<div class="pointer-events-none absolute -top-16 -right-10 size-44 rounded-full bg-white/30 blur-3xl"></div>
-			<div class="pointer-events-none absolute -bottom-24 right-2 size-40 rounded-full bg-white/20 blur-3xl"></div>
-			<div class="pointer-events-none absolute top-6 -left-8 size-32 rounded-full bg-white/25 blur-2xl"></div>
+			<div
+				class="pointer-events-none absolute -top-16 -right-10 size-44 rounded-full bg-white/30 blur-3xl"
+			></div>
+			<div
+				class="pointer-events-none absolute -bottom-24 right-2 size-40 rounded-full bg-white/20 blur-3xl"
+			></div>
+			<div
+				class="pointer-events-none absolute top-6 -left-8 size-32 rounded-full bg-white/25 blur-2xl"
+			></div>
 
 			<div class="relative flex h-full flex-col justify-between">
 				<div class="flex items-start justify-between gap-3">
@@ -105,12 +112,12 @@
 			<div class="flex items-start justify-between gap-3">
 				<div>
 					<p class="text-[10.5px] font-semibold tracking-[0.14em] text-lime/75 uppercase">
-						{t('history.balance')}
+						{t('history.referralBalance')}
 					</p>
 					<p
 						class="mt-2 font-display text-[36px] leading-none font-bold tracking-tight text-white tabular-nums"
 					>
-						{formatNumber(ui.balance)} ₽
+						{formatNumber(session.payload?.user.referralBalance ?? ui.balance)} ₽
 					</p>
 				</div>
 				<button
@@ -124,13 +131,14 @@
 			</div>
 			<div class="flex items-end justify-between gap-3">
 				<p class="max-w-[185px] text-[11px] leading-relaxed text-white/55">
-					{t('profile.balanceForRenewal')}
+					{t('profile.referralHint')}
 				</p>
 				<a
-					href={resolve('/topup')}
+					href={resolve('/history')}
 					class="flex items-center gap-1 rounded-xl bg-lime px-3 py-2 text-[11px] font-bold text-night"
 				>
-					{t('nav.topup')} <AltArrowLeftBold class="size-3 rotate-180" />
+					{t('nav.history')}
+					<AltArrowLeftBold class="size-3 rotate-180" />
 				</a>
 			</div>
 		</div>

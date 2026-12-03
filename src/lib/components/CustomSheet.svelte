@@ -24,17 +24,14 @@
         import { t } from '$lib/i18n';
         import { formatNumber } from '$lib/utils/format';
         import {
-                CUSTOM_DEVICE_MAX,
-                CUSTOM_DEVICE_PRICE,
-                CUSTOM_LTE,
-                CUSTOM_SERVERS,
-                CUSTOM_TRAFFIC,
                 customIsMax,
                 customMonthly,
+                customRange,
                 durationLabel,
                 planPricing,
                 type DurationMonths,
         } from '$lib/tariffs';
+        import { catalog } from '$lib/stores/catalog.svelte';
 
         let { open, onclose }: { open: boolean; onclose: () => void } = $props();
 
@@ -44,12 +41,31 @@
         let lteIdx = $state(0);
         let devices = $state(1);
 
-        const monthly = $derived(customMonthly(trafficIdx, lteIdx, devices));
-        const pricing = $derived(planPricing(monthly, 'CUSTOM', months));
-        const trafficMax = $derived(trafficIdx === CUSTOM_TRAFFIC.length - 1);
-        const allMax = $derived(customIsMax(trafficIdx, lteIdx, devices));
+        /* актуальные параметры CUSTOM из базы бота */
+        const CUSTOM_TRAFFIC = $derived(catalog.data.custom.traffic);
+        const CUSTOM_LTE = $derived(catalog.data.custom.lte);
+        const CUSTOM_DEVICE_MAX = $derived(catalog.data.custom.deviceMax);
+        const CUSTOM_DEVICE_PRICE = $derived(catalog.data.custom.devicePrice);
+        const CUSTOM_SERVERS = $derived(catalog.data.custom.servers);
 
-        const trafficStep = $derived(CUSTOM_TRAFFIC[trafficIdx]);
+        /* каталог может прийти позже — подрезаем индексы под его длину */
+        const trafficIdxSafe = $derived(
+                Math.min(trafficIdx, Math.max(0, CUSTOM_TRAFFIC.length - 1)),
+        );
+        const lteIdxSafe = $derived(Math.min(lteIdx, Math.max(0, CUSTOM_LTE.length - 1)));
+
+        const monthly = $derived(
+                customMonthly(catalog.data.custom, trafficIdxSafe, lteIdxSafe, devices),
+        );
+        const pricing = $derived(
+                planPricing(monthly, 'CUSTOM', months, customRange(catalog.data.custom)),
+        );
+        const trafficMax = $derived(trafficIdxSafe === CUSTOM_TRAFFIC.length - 1);
+        const allMax = $derived(
+                customIsMax(catalog.data.custom, trafficIdxSafe, lteIdxSafe, devices),
+        );
+
+        const trafficStep = $derived(CUSTOM_TRAFFIC[trafficIdxSafe]);
         const trafficText = $derived(
                 trafficStep.gb == null
                         ? '∞'
@@ -60,9 +76,9 @@
                           : `${trafficStep.gb} ${ui.language === 'ru' ? 'ГБ' : 'GB'}`,
         );
         const lteText = $derived(
-                CUSTOM_LTE[lteIdx].gb === 0
+                CUSTOM_LTE[lteIdxSafe].gb === 0
                         ? '0'
-                        : `${CUSTOM_LTE[lteIdx].gb} ${ui.language === 'ru' ? 'ГБ' : 'GB'}`,
+                        : `${CUSTOM_LTE[lteIdxSafe].gb} ${ui.language === 'ru' ? 'ГБ' : 'GB'}`,
         );
         const devicesText = $derived(
                 `${devices} ${ui.language === 'ru'
@@ -151,6 +167,9 @@
                         planId: 'CUSTOM',
                         months,
                         monthly,
+                        devices,
+                        trafficIdx: trafficIdxSafe,
+                        lteIdx: lteIdxSafe,
                 };
                 onclose();
                 haptic('medium');

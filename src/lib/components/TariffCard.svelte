@@ -12,7 +12,8 @@
 	import { ui } from '$lib/stores/app.svelte';
 	import { t } from '$lib/i18n';
 	import { formatNumber } from '$lib/utils/format';
-	import { planPricing, type DurationMonths, type PlanInfo } from '$lib/tariffs';
+	import { planPricing, customRange, type DurationMonths, type PlanInfo } from '$lib/tariffs';
+	import { catalog } from '$lib/stores/catalog.svelte';
 
 	let {
 		plan,
@@ -35,7 +36,9 @@
 		onoperators?: () => void;
 	} = $props();
 
-	const pricing = $derived(planPricing(plan.monthly, plan.id, months));
+	const pricing = $derived(
+		planPricing(plan.monthly, plan.id, months, customRange(catalog.data.custom)),
+	);
 	const discountPct = $derived(Math.round(pricing.rate * 100));
 
 	/* ── базовый трафик ── */

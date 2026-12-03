@@ -1,0 +1,229 @@
+/**
+ * Сборка данных для мини-приложения: подписка из базы бота + Remnawave.
+ *
+ * Всё, что видит пользователь (срок, тариф, трафик, ссылка, устройства),
+ * приходит из этих двух источников. Если панель недоступна, остаётся
+ * подписка из базы бота и пустой трафик — интерфейс не ломается.
+ */
+
+import type { SessionPayload, SubscriptionBundle, SubscriptionInfo } from '$lib/types';
+import { DEFAULT_CATALOG } from '$lib/tariffs';
+import {
+	getBotUser,
+	getLatestPaidMeta,
+	getLatestSubscription,
+	getMiniappCatalog,
+	getPlan,
+	type BotSubscriptionRow,
+} from './botdb';
+import {
+	fetchDevices,
+	fetchTrafficSeries,
+	panelEnabled,
+	provisioningEnabled,
+	provisionPanelUser,
+	resolvePanelUser,
+	type PanelUser,
+} from './panel';
+
+export class BannedError extends Error {
+	constructor() {
+		super('Аккаунт заблокирован');
+		this.name = 'BannedError';
+	}
+}
+
+function tierFromDevices(devices: number): 'LITE' | 'BASIC' | 'PRO' | 'ULTRA' {
+	if (devices <= 1) return 'LITE';
+	if (devices <= 2) return 'BASIC';
+	if (devices <= 4) return 'PRO';
+	return 'ULTRA';
+}
+
+function isSubscriptionActive(sub: BotSubscriptionRow | null): boolean {
+	return Boolean(sub && sub.status === 'active' && sub.expires_at_ms > Date.now());
+}
+
+function panelNeedsSync(user: PanelUser, sub: BotSubscriptionRow, devices: number | null): boolean {
+	if (user.status !== 'ACTIVE') return true;
+	const panelExpiry = new Date(user.expireAt).getTime();
+	if (!Number.isFinite(panelExpiry)) return true;
+	if (panelExpiry + 60_000 < sub.expires_at_ms) return true;
+	if (devices != null && Number(user.hwidDeviceLimit ?? -1) !== devices) return true;
+	return false;
+}
+
+async function ensurePanelUser(
+	tgId: string,
+	sub: BotSubscriptionRow | null,
+	devices: number | null,
+	trafficGb: number | null | undefined,
+): Promise<PanelUser | null> {
+	let user = await resolvePanelUser(tgId).catch((error) => {
+		console.warn('[bundle] panel lookup failed:', (error as Error).message);
+		return null;
+	});
+
+	if (!sub || !isSubscriptionActive(sub) || !provisioningEnabled()) return user;
+
+	const desired = {
+		tgId,
+		devices: devices ?? 3,
+		expireAt: new Date(sub.expires_at_ms),
+		...(trafficGb !== undefined ? { trafficGb } : {}),
+	};
+
+	if (!user) {
+		const created = await provisionPanelUser(desired);
+		if (created.ok) user = await resolvePanelUser(tgId);
+	} else if (panelNeedsSync(user, sub, devices)) {
+		const updated = await provisionPanelUser(desired);
+		if (updated.ok) user = (await resolvePanelUser(tgId)) ?? user;
+	}
+
+	return user;
+}
+
+export async function loadSession(
+	tgId: string,
+	telegram?: { first_name?: string; last_name?: string; username?: string; photo_url?: string },
+): Promise<SessionPayload> {
+	const botUser = await getBotUser(tgId);
+	if (botUser?.is_banned) {
+		throw new BannedError();
+	}
+
+	const catalog = await getMiniappCatalog().catch((error) => {
+		console.warn('[bundle] catalog failed:', (error as Error).message);
+		return DEFAULT_CATALOG;
+	});
+
+	const sub = await getLatestSubscription(tgId);
+	const active = isSubscriptionActive(sub);
+
+	// Что именно куплено в мини-аппе: устройства и лимит трафика лежат в meta
+	// последнего оплаченного платежа. Это страховка, пока бот не применил
+	// миграцию devices, и способ выставить лимит трафика в панели.
+	const paidMeta = active ? await getLatestPaidMeta(tgId).catch(() => null) : null;
+	const metaDevices = Number(paidMeta?.['devices']);
+	const devicesKnown = active
+		? Number.isFinite(metaDevices) && metaDevices > 0
+			? metaDevices
+			: (sub?.devices ?? null)
+		: null;
+
+	const trafficRaw = paidMeta?.['traffic_gb'];
+	const trafficGb =
+		trafficRaw === undefined
+			? undefined
+			: trafficRaw === null
+				? null
+				: Number.isFinite(Number(trafficRaw))
+					? Number(trafficRaw)
+					: undefined;
+
+	const lteRaw = paidMeta?.['lte_gb'];
+	const lteGb =
+		lteRaw === undefined
+			? undefined
+			: lteRaw === null
+				? null
+				: Number.isFinite(Number(lteRaw))
+					? Number(lteRaw)
+					: undefined;
+
+	// В панели один общий лимит: базовый трафик + LTE.
+	const panelTrafficGb =
+		trafficGb === null ? null : trafficGb !== undefined ? trafficGb + (lteGb ?? 0) : undefined;
+
+	const user = await ensurePanelUser(tgId, sub, devicesKnown, panelTrafficGb);
+
+	const expiresAtMs = active
+		? sub!.expires_at_ms
+		: user?.expireAt
+			? new Date(user.expireAt).getTime()
+			: (sub?.expires_at_ms ?? Date.now());
+
+	const devicesCount = active
+		? (devicesKnown ?? 3)
+		: Number(user?.hwidDeviceLimit ?? devicesKnown ?? 0);
+	const tier = devicesCount > 0 ? tierFromDevices(devicesCount) : null;
+
+	const planKey = active ? sub!.plan : user ? 'panel' : null;
+	const planInfo = active ? await getPlan(sub!.plan).catch(() => null) : null;
+
+	const [devices, history] = user
+		? await Promise.all([
+				fetchDevices(user.id),
+				fetchTrafficSeries(user.id, user.trafficLimitStrategy),
+			])
+		: [[], []];
+
+	const usedBytes = Number(user?.userTraffic?.usedTrafficBytes ?? 0) || 0;
+	const rawLimit = Number(user?.trafficLimitBytes ?? 0);
+	const limitBytes = rawLimit > 0 ? rawLimit : null;
+	// LTE-часть из тарифа показываем отдельной плиткой, а базовую считаем
+	// как остаток общего лимита панели.
+	const lteBytes = lteGb != null && lteGb > 0 ? lteGb * 1e9 : 0;
+	const mobileLimitBytes = lteBytes > 0 ? lteBytes : null;
+	const baseLimitBytes = limitBytes != null ? Math.max(0, limitBytes - lteBytes) : null;
+
+	// Панель считает общий трафик; делим его для отображения:
+	// сначала заполняется базовая часть, остаток — LTE.
+	let baseUsedBytes = usedBytes;
+	let mobileUsedBytes = 0;
+	if (baseLimitBytes != null && mobileLimitBytes != null) {
+		baseUsedBytes = Math.min(usedBytes, baseLimitBytes);
+		mobileUsedBytes = Math.min(Math.max(usedBytes - baseLimitBytes, 0), mobileLimitBytes);
+	}
+
+	const bundle: SubscriptionBundle = {
+		plan: active ? tier : null,
+		expiresAt: new Date(expiresAtMs).toISOString(),
+		subscriptionUrl: user?.subscriptionUrl ?? '',
+		traffic: {
+			mobile: { usedBytes: mobileUsedBytes, limitBytes: mobileLimitBytes },
+			base: { usedBytes: baseUsedBytes, limitBytes: baseLimitBytes },
+		},
+		history,
+		source: user ? 'remnawave' : sub ? 'bot' : 'mock',
+	};
+
+	const subscription: SubscriptionInfo = {
+		status: active ? (sub!.plan === '3d' ? 'trial' : 'active') : sub ? 'expired' : 'none',
+		planKey,
+		planLabel: planInfo?.name ?? (user ? `VPN · ${devicesCount || 1} устр.` : null),
+		devices: devicesCount,
+		expiresAt: sub ? new Date(sub.expires_at_ms).toISOString() : (user?.expireAt ?? null),
+	};
+
+	const displayName =
+		[telegram?.first_name, telegram?.last_name].filter(Boolean).join(' ').trim() ||
+		(botUser?.username ? `@${botUser.username}` : `ID ${tgId}`);
+
+	return {
+		user: {
+			telegramId: tgId,
+			username: telegram?.username ?? botUser?.username ?? null,
+			displayName,
+			photoUrl: telegram?.photo_url ?? null,
+			isBanned: false,
+			referralBalance: Number(botUser?.referral_balance ?? 0) || 0,
+		},
+		bundle,
+		subscription,
+		devices: devices.map((device) => ({
+			hwid: device.hwid,
+			platform: device.platform,
+			osVersion: device.osVersion,
+			deviceModel: device.deviceModel,
+			lastActive: device.updatedAt ?? device.createdAt ?? null,
+		})),
+		panel: {
+			enabled: panelEnabled(),
+			linked: Boolean(user),
+			deviceLimit: user?.hwidDeviceLimit ?? null,
+		},
+		catalog,
+	};
+}

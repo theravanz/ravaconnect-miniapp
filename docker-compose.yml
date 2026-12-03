@@ -1,35 +1,35 @@
-name: lime-miniapp
+name: ravaconnect-miniapp
 
 services:
-  # Мини-приложение (SvelteKit, adapter-node) — выдаёт UI, данные берёт
-  # с Remnawave по серверной стороне (или mock, если не настроено).
+  # Мини-приложение (SvelteKit, adapter-node). Данные берёт напрямую
+  # из базы RavaVPN-bot и Remnawave Panel API.
   miniapp:
     build: .
     restart: unless-stopped
     ports:
       - '3000:3000'
     environment:
-      REMNAWAVE_API_URL: ${REMNAWAVE_API_URL:-}
-      REMNAWAVE_API_TOKEN: ${REMNAWAVE_API_TOKEN:-}
-      REMNAWAVE_USERNAME: ${REMNAWAVE_USERNAME:-}
-      REMNAWAVE_PLAN: ${REMNAWAVE_PLAN:-PRO}
+      # Публичный адрес мини-аппа (для return URL после оплаты)
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://app.ravaconnect.space}
 
-  # Бот (aiogram 3): кнопка запуска Mini App, webhook и API
-  # (валидация initData + прокси к Remnawave).
-  bot:
-    build: ./bot
-    restart: unless-stopped
-    ports:
-      - '8080:8080'
-    environment:
+      # Токен бота — нужен для проверки подписи Telegram initData
       BOT_TOKEN: ${BOT_TOKEN:?Задайте BOT_TOKEN в .env}
-      WEBAPP_URL: ${WEBAPP_URL:-https://localhost:3000}
-      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+
+      # База бота (Postgres) — подписки, платежи, тарифы
+      BOT_DATABASE_URL: ${BOT_DATABASE_URL:?Задайте BOT_DATABASE_URL в .env}
+
+      # Remnawave Panel API
       REMNAWAVE_API_URL: ${REMNAWAVE_API_URL:-}
       REMNAWAVE_API_TOKEN: ${REMNAWAVE_API_TOKEN:-}
-      API_HOST: 0.0.0.0
-      API_PORT: 8080
+      REMNAWAVE_SQUAD_UUID: ${REMNAWAVE_SQUAD_UUID:-}
+      REMNAWAVE_LOOKUP: ${REMNAWAVE_LOOKUP:-}
+      REMNAWAVE_USERNAME_PREFIX: ${REMNAWAVE_USERNAME_PREFIX:-}
 
-# Remnawave (панель) + Xray (ноды) разворачиваются отдельным стеком
-# по официальной документации — см. раздел «Remnawave» в README.
-# Этот compose подключается к уже работающей панели по API.
+      # Platega (те же ключи, что у сайта и бота)
+      PLATEGA_API_URL: ${PLATEGA_API_URL:-https://app.platega.io/transaction/process}
+      PLATEGA_MERCHANT_ID: ${PLATEGA_MERCHANT_ID:-}
+      PLATEGA_SECRET_KEY: ${PLATEGA_SECRET_KEY:-}
+      PLATEGA_USE_SANDBOX: ${PLATEGA_USE_SANDBOX:-false}
+
+# Сам бот (RavaVPN-bot) деплоится отдельно. В BotFather укажите
+# Menu Button -> https://app.ravaconnect.space
