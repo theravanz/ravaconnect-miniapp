@@ -1,7 +1,7 @@
-import { getBundle } from '$lib/server/remnawave';
+import { emptyBundle } from '$lib/empty';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {
-        const bundle = await getBundle();
-        return { currentPlan: bundle.plan, expiresAt: bundle.expiresAt };
+	const bundle = emptyBundle();
+	return { currentPlan: bundle.plan, expiresAt: bundle.expiresAt };
 };

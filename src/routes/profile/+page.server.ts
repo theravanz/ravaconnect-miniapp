@@ -1,5 +1,5 @@
 import DottedMap from 'dotted-map';
-import { getBundle } from '$lib/server/remnawave';
+import { emptyBundle } from '$lib/empty';
 import type { PageServerLoad } from './$types';
 
 const europeMap = new DottedMap({
@@ -12,12 +12,12 @@ const europeMap = new DottedMap({
 });
 
 const serverLocations = [
-	{ name: 'Iceland', lat: 64.96, lng: -19.02, ping: 47, labelOffset: 0 },
-	{ name: 'Norway', lat: 60.47, lng: 8.46, ping: 36, labelOffset: -5 },
-	{ name: 'United Kingdom', lat: 54.5, lng: -2.5, ping: 29, labelOffset: 0 },
-	{ name: 'Lithuania', lat: 55.16, lng: 23.88, ping: 42, labelOffset: -5 },
-	{ name: 'Switzerland', lat: 46.81, lng: 8.22, ping: 34, labelOffset: 7 },
-	{ name: 'Austria', lat: 47.51, lng: 14.55, ping: 38, labelOffset: -7 },
+	{ name: 'Iceland', lat: 64.96, lng: -19.02, labelOffset: 0 },
+	{ name: 'Norway', lat: 60.47, lng: 8.46, labelOffset: -5 },
+	{ name: 'United Kingdom', lat: 54.5, lng: -2.5, labelOffset: 0 },
+	{ name: 'Lithuania', lat: 55.16, lng: 23.88, labelOffset: -5 },
+	{ name: 'Switzerland', lat: 46.81, lng: 8.22, labelOffset: 7 },
+	{ name: 'Austria', lat: 47.51, lng: 14.55, labelOffset: -7 },
 ].map((server) => {
 	const pin = europeMap.addPin({
 		lat: server.lat,
@@ -47,6 +47,6 @@ const serverMap = {
 };
 
 export const load: PageServerLoad = async () => ({
-	bundle: await getBundle(),
+	bundle: emptyBundle(),
 	serverMap,
 });

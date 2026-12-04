@@ -31,7 +31,7 @@
 
 	let { data }: PageProps = $props();
 
-	/* Реальная подписка из /api/session; SSR-mock — только вне Telegram. */
+	/* Реальная подписка из /api/session; SSR отдаёт пустое состояние. */
 	const currentPlan = $derived(session.payload?.bundle.plan ?? data.currentPlan ?? null);
 	const currentExpiry = $derived(
 		session.payload?.bundle.expiresAt ?? data.expiresAt ?? new Date().toISOString(),
@@ -166,7 +166,7 @@
 		<Wallet2Bold class="size-[18px] text-lime" />
 		<span class="text-[12px] font-medium text-dim"
 			>{t('history.referralBalance')}
-			{formatNumber(session.payload?.user.referralBalance ?? ui.balance)} ₽</span
+			{formatNumber(session.payload?.user.referralBalance ?? 0)} ₽</span
 		>
 	</span>
 	<span class="text-[12px] font-semibold text-lime">{t('nav.history')}</span>

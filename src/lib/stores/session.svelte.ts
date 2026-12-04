@@ -2,8 +2,8 @@
  * Клиентское состояние сессии мини-приложения.
  *
  * Данные загружаются с /api/session: сервер проверяет Telegram initData,
- * читает подписку из базы бота и Remnawave. Вне Telegram остаётся
- * демо-состояние, которое пришло из SSR (+page.server.ts).
+ * читает подписку из базы бота и Remnawave. Вне Telegram данные не
+ * запрашиваются, а SSR отдаёт пустое состояние (+page.server.ts).
  */
 
 import { SvelteURLSearchParams } from 'svelte/reactivity';

@@ -11,7 +11,7 @@
 
 	let { data } = $props();
 
-	/* Сначала показываем SSR-данные (демо вне Telegram), затем — реальные. */
+	/* SSR отдаёт пустое состояние; реальные данные приходят из /api/session. */
 	const bundle = $derived((session.payload?.bundle ?? data.bundle) as SubscriptionBundle);
 </script>
 

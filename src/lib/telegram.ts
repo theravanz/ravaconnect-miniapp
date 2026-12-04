@@ -1,6 +1,7 @@
 /**
  * Обёртка над Telegram WebApp SDK (вендорен в static/telegram-web-app.js).
- * Вне Telegram (обычный браузер) все функции безопасно деградируют в mock-режим.
+ * Вне Telegram (обычный браузер) все функции безопасно деградируют:
+ * пользователь не подставляется, данные подписки не запрашиваются.
  */
 
 import type { Identity } from './types';
@@ -27,24 +28,17 @@ export function initTelegram(): void {
 	}
 }
 
-/** Кто смотрит приложение: пользователь Telegram или mock-пользователь. */
-export function getIdentity(): Identity {
+/** Пользователь Telegram; вне Telegram — null (никаких демо-профилей). */
+export function getIdentity(): Identity | null {
 	const user = getWebApp()?.initDataUnsafe?.user;
-	if (user) {
-		return {
-			displayName: [user.first_name, user.last_name].filter(Boolean).join(' ').trim(),
-			username: user.username ?? `id${user.id}`,
-			telegramId: String(user.id),
-			photoUrl: user.photo_url ?? null,
-			source: 'telegram',
-		};
-	}
+	if (!user) return null;
+
 	return {
-		displayName: 'Александр',
-		username: 'alex_dev',
-		telegramId: '85421937',
-		photoUrl: null,
-		source: 'mock',
+		displayName: [user.first_name, user.last_name].filter(Boolean).join(' ').trim(),
+		username: user.username ?? `id${user.id}`,
+		telegramId: String(user.id),
+		photoUrl: user.photo_url ?? null,
+		source: 'telegram',
 	};
 }
 

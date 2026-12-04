@@ -2,9 +2,18 @@
         import BellBold from '@solar-icons/svelte/bold/bell';
         import { getIdentity, haptic } from '$lib/telegram';
         import { ui } from '$lib/stores/app.svelte';
+        import { session } from '$lib/stores/session.svelte';
         import { t } from '$lib/i18n';
 
-        let identity = $state(getIdentity());
+        const identity = $derived(
+                session.payload
+                        ? {
+                                        displayName: session.payload.user.displayName,
+                                        username: session.payload.user.username ?? `id${session.payload.user.telegramId}`,
+                                        photoUrl: session.payload.user.photoUrl,
+                                }
+                        : getIdentity(),
+        );
 
         const initials = $derived.by(() => {
                 const name = identity?.displayName ?? '';

@@ -5,7 +5,6 @@
 	import Wallet2Bold from '@solar-icons/svelte/bold/wallet-2';
 	import ArrowUpBold from '@solar-icons/svelte/bold/arrow-up';
 	import CardBold from '@solar-icons/svelte/bold/card';
-	import { ui } from '$lib/stores/app.svelte';
 	import { refreshHistory, session } from '$lib/stores/session.svelte';
 	import { t } from '$lib/i18n';
 	import { formatDayMonth, formatNumber } from '$lib/utils/format';
@@ -23,45 +22,34 @@
 		void refreshHistory();
 	});
 
-	/* Реальные платежи из базы бота; вне Telegram — демо-история. */
+	/* Только реальные платежи из базы бота. */
 	const items = $derived<HistoryItem[]>(
-		session.history
-			? session.history.map((payment) => ({
-					id: payment.id,
-					title:
-						payment.kind === 'topup'
-							? t('history.topup')
-							: payment.kind === 'referral'
-								? t('history.referral')
-								: t('history.subscription'),
-					kind:
-						payment.kind === 'topup'
-							? 'topup'
-							: payment.kind === 'referral'
-								? 'referral'
-								: 'subscription',
-					amount: -Number(payment.amount),
-					status:
-						payment.status === 'paid'
-							? 'completed'
-							: payment.status === 'pending' || payment.status === 'created'
-								? 'pending'
-								: 'failed',
-					date: payment.createdAt,
-				}))
-			: ui.transactions.map((transaction) => ({
-					id: transaction.id,
-					title: transaction.id.startsWith('seed-')
-						? t(`history.${transaction.title}`)
-						: transaction.title,
-					kind: transaction.kind,
-					amount: transaction.amount,
-					status: transaction.status,
-					date: transaction.date,
-				})),
+		(session.history ?? []).map((payment) => ({
+			id: payment.id,
+			title:
+				payment.kind === 'topup'
+					? t('history.topup')
+					: payment.kind === 'referral'
+						? t('history.referral')
+						: t('history.subscription'),
+			kind:
+				payment.kind === 'topup'
+					? 'topup'
+					: payment.kind === 'referral'
+						? 'referral'
+						: 'subscription',
+			amount: -Number(payment.amount),
+			status:
+				payment.status === 'paid'
+					? 'completed'
+					: payment.status === 'pending' || payment.status === 'created'
+						? 'pending'
+						: 'failed',
+			date: payment.createdAt,
+		})),
 	);
 
-	const referralBalance = $derived(session.payload?.user.referralBalance ?? ui.balance);
+	const referralBalance = $derived(session.payload?.user.referralBalance ?? 0);
 
 	function statusLabel(status: HistoryItem['status']): string {
 		if (status === 'pending') return t('history.pending');

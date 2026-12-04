@@ -12,7 +12,7 @@
                 if (getWebApp()) {
                         openExternal(url);
                 } else {
-                        showToast(t('connect.demo'), 'info');
+                        showToast(t('connect.openInTelegram'), 'info');
                 }
         }
 </script>

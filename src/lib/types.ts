@@ -4,7 +4,7 @@ import type { TariffCatalog } from './tariffs';
 export type PlanName = 'LITE' | 'BASIC' | 'PRO' | 'ULTRA';
 
 /** Откуда получены данные подписки. */
-export type DataSource = 'remnawave' | 'bot' | 'mock';
+export type DataSource = 'remnawave' | 'bot' | 'none';
 
 /** Часть трафика: использовано и лимит (null — безлимит). */
 export interface TrafficPart {
@@ -39,13 +39,13 @@ export interface DocMeta {
 	description: string;
 }
 
-/** Идентификация пользователя Telegram (или mock-пользователь в браузере). */
+/** Идентификация пользователя Telegram. */
 export interface Identity {
 	displayName: string;
 	username: string;
 	telegramId: string;
 	photoUrl: string | null;
-	source: 'telegram' | 'mock';
+	source: 'telegram';
 }
 
 /** Состояние подписки из базы бота. */
@@ -78,6 +78,12 @@ export interface SessionPayload {
 		isBanned: boolean;
 		/** Реферальный баланс из базы бота, ₽. */
 		referralBalance: number;
+		/** Реферальный код для приглашения друзей. */
+		referralCode: string | null;
+		/** Готовая ссылка-приглашение в бота. */
+		referralLink: string | null;
+		/** Сколько пользователей пришло по ссылке. */
+		invitedCount: number;
 	};
 	bundle: SubscriptionBundle;
 	subscription: SubscriptionInfo;

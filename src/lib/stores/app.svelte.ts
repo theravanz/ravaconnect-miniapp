@@ -42,15 +42,6 @@ export interface PurchaseSheetState {
 export type Language = 'ru' | 'en' | 'de';
 export type Theme = 'system' | 'dark' | 'light';
 
-export interface WalletTransaction {
-	id: string;
-	title: string;
-	amount: number;
-	kind: 'topup' | 'subscription' | 'referral';
-	status: 'completed' | 'pending';
-	date: number;
-}
-
 export interface TrafficDetail {
 	type: 'mobile' | 'base';
 	part: TrafficPart;
@@ -59,7 +50,7 @@ export interface TrafficDetail {
 export const ui = $state({
 	menuOpen: false,
 	notificationsOpen: false,
-	unreadNotifications: 2,
+	unreadNotifications: 0,
 	/** Открыта нижняя шторка (CUSTOM-конструктор): фон уходит вглубь. */
 	sheetOpen: false,
 	/** Шторка конструктора CUSTOM монтируется в layout вне «глубинного» шелла. */
@@ -69,36 +60,9 @@ export const ui = $state({
 	/** Контекст единственной глобальной шторки покупки/апгрейда. */
 	purchaseSheet: null as PurchaseSheetState | null,
 	trafficSheet: null as TrafficDetail | null,
-	balance: 741,
 	language: 'ru' as Language,
 	theme: 'dark' as Theme,
 	notificationsEnabled: true,
-	transactions: [
-		{
-			id: 'seed-topup',
-			title: 'seedTopup',
-			amount: 1500,
-			kind: 'topup',
-			status: 'completed',
-			date: Date.now() - 2 * 86_400_000,
-		},
-		{
-			id: 'seed-subscription',
-			title: 'seedSubscription',
-			amount: -999,
-			kind: 'subscription',
-			status: 'completed',
-			date: Date.now() - 86_400_000,
-		},
-		{
-			id: 'seed-referral',
-			title: 'seedReferral',
-			amount: 240,
-			kind: 'referral',
-			status: 'completed',
-			date: Date.now(),
-		},
-	] as WalletTransaction[],
 	toast: null as ToastState | null,
 	/** Кнопка покупки над hotbar; null — скрыта. */
 	purchase: null as PurchaseCta | null,

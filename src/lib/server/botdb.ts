@@ -22,6 +22,8 @@ export interface BotUserRow {
 	username: string | null;
 	is_banned: boolean;
 	referral_balance: number;
+	referral_code: string | null;
+	invited_count: number;
 }
 
 export interface BotSubscriptionRow {
@@ -106,13 +108,28 @@ function isMissingTable(error: unknown): boolean {
 }
 
 export async function getBotUser(tgId: string): Promise<BotUserRow | null> {
-	const rows = await query<BotUserRow>(
-		`select id::text as id, username, coalesce(is_banned, false) as is_banned,
-		        coalesce(referral_balance, 0)::float8 as referral_balance
-		   from users where id = $1 limit 1`,
-		[tgId],
-	);
-	return rows[0] ?? null;
+	try {
+		const rows = await query<BotUserRow>(
+			`select id::text as id, username, coalesce(is_banned, false) as is_banned,
+			        coalesce(referral_balance, 0)::float8 as referral_balance,
+			        referral_code,
+			        (select count(*) from users invited where invited.invited_by = users.id)::int
+			          as invited_count
+			   from users where id = $1 limit 1`,
+			[tgId],
+		);
+		return rows[0] ?? null;
+	} catch (error) {
+		if (!isMissingColumn(error)) throw error;
+		// Реферальных колонок ещё нет в базе — отдаём пользователя без них.
+		const rows = await query<Omit<BotUserRow, 'referral_code' | 'invited_count'>>(
+			`select id::text as id, username, coalesce(is_banned, false) as is_banned,
+			        coalesce(referral_balance, 0)::float8 as referral_balance
+			   from users where id = $1 limit 1`,
+			[tgId],
+		);
+		return rows[0] ? { ...rows[0], referral_code: null, invited_count: 0 } : null;
+	}
 }
 
 /**
@@ -121,8 +138,8 @@ export async function getBotUser(tgId: string): Promise<BotUserRow | null> {
  */
 export async function getLatestSubscription(tgId: string): Promise<BotSubscriptionRow | null> {
 	const base = `select plan, status,
-	                     (extract(epoch from started_at) * 1000)::bigint as started_at_ms,
-	                     (extract(epoch from expires_at) * 1000)::bigint as expires_at_ms`;
+	                     (extract(epoch from started_at) * 1000)::float8 as started_at_ms,
+	                     (extract(epoch from expires_at) * 1000)::float8 as expires_at_ms`;
 	const tail = `from subscriptions where user_id = $1 and status <> 'cancelled'
 	              order by expires_at desc limit 1`;
 
@@ -131,9 +148,94 @@ export async function getLatestSubscription(tgId: string): Promise<BotSubscripti
 		return rows[0] ?? null;
 	} catch (error) {
 		if (!isMissingColumn(error)) throw error;
-		// Колонка devices появится миграцией бота — работаем без неё.
-		const rows = await query<Omit<BotSubscriptionRow, 'devices'>>(`${base} ${tail}`, [tgId]);
-		return rows[0] ? { ...rows[0], devices: null } : null;
+		// Колонки devices/started_at появляются миграцией бота — читаем минимум.
+		const rows = await query<Omit<BotSubscriptionRow, 'devices' | 'started_at_ms'>>(
+			`select plan, status,
+			        (extract(epoch from expires_at) * 1000)::float8 as expires_at_ms
+			   from subscriptions where user_id = $1 and status <> 'cancelled'
+			  order by expires_at desc limit 1`,
+			[tgId],
+		);
+		return rows[0] ? { ...rows[0], devices: null, started_at_ms: null } : null;
+	}
+}
+
+/* ─────────────────────── Пробный период ─────────────────────── */
+
+export interface TrialSettings {
+	enabled: boolean;
+	days: number;
+}
+
+/**
+ * Настройки пробного периода из админки бота (`settings`).
+ * Если таблицы/колонок ещё нет — используем значения бота по умолчанию.
+ */
+export async function getTrialSettings(): Promise<TrialSettings> {
+	if (!botDbEnabled()) return { enabled: false, days: 0 };
+
+	try {
+		const rows = await query<{ trial_enabled: boolean; trial_days: number }>(
+			`select coalesce(trial_enabled, true) as trial_enabled,
+			        coalesce(trial_days, 3) as trial_days
+			   from settings where id = 1 limit 1`,
+		);
+		const row = rows[0];
+		const days = Math.min(365, Math.max(0, Math.round(Number(row?.trial_days ?? 3))));
+		return { enabled: row?.trial_enabled ?? true, days };
+	} catch (error) {
+		if (isMissingTable(error) || isMissingColumn(error)) {
+			return { enabled: true, days: 3 };
+		}
+		throw error;
+	}
+}
+
+/**
+ * Выдаёт пробную подписку только тем, у кого ещё не было ни одной
+ * подписки (включая истёкшие и отменённые). Проверка и вставка идут
+ * в одной транзакции с advisory-lock, поэтому параллельные запросы
+ * не создадут два триала.
+ */
+export async function createTrialSubscription(
+	tgId: string,
+	username: string | null,
+	days: number,
+): Promise<BotSubscriptionRow | null> {
+	if (!botDbEnabled() || days <= 0) return null;
+
+	// Платежи и подписки ссылаются на users.id — заводим пользователя.
+	await ensureBotUser(tgId, username);
+
+	const client = await pool().connect();
+	try {
+		await client.query('begin');
+		await client.query('select pg_advisory_xact_lock($1::bigint)', [tgId]);
+
+		const existing = await client.query('select 1 from subscriptions where user_id = $1 limit 1', [
+			tgId,
+		]);
+		if (existing.rowCount) {
+			await client.query('rollback');
+			// Параллельный запрос уже выдал триал — показываем его.
+			return getLatestSubscription(tgId);
+		}
+
+		const inserted = await client.query<BotSubscriptionRow>(
+			`insert into subscriptions (user_id, plan, status, expires_at)
+			 values ($1, '3d', 'active', now() + ($2::int * interval '1 day'))
+			 returning plan, status, devices,
+			           (extract(epoch from started_at) * 1000)::float8 as started_at_ms,
+			           (extract(epoch from expires_at) * 1000)::float8 as expires_at_ms`,
+			[tgId, days],
+		);
+		await client.query('commit');
+		return inserted.rows[0] ?? null;
+	} catch (error) {
+		await client.query('rollback').catch(() => undefined);
+		throw error;
+	} finally {
+		client.release();
 	}
 }
 
@@ -288,7 +390,7 @@ const PROMO_SELECT = `select code, kind, coalesce(value, 0)::text as value, plan
 	coalesce(used_count, 0) as used_count,
 	coalesce(per_user_limit, 1) as per_user_limit,
 	coalesce(is_active, true) as is_active,
-	(extract(epoch from expires_at) * 1000)::bigint as expires_at_ms
+	(extract(epoch from expires_at) * 1000)::float8 as expires_at_ms
    from promo_codes`;
 
 function promoError(promo: PromoRow | undefined, planKey: string): string | null {
@@ -506,7 +608,7 @@ export async function getPaymentByOrderId(orderId: string): Promise<BotPaymentRo
 	const rows = await query<BotPaymentRow>(
 		`select id, user_id::text as user_id, amount::text as amount, kind,
 		        order_id, platega_id, status, meta,
-		        (extract(epoch from created_at) * 1000)::bigint as created_at_ms
+		        (extract(epoch from created_at) * 1000)::float8 as created_at_ms
 		   from payments where order_id = $1 limit 1`,
 		[orderId],
 	);
@@ -534,7 +636,7 @@ export async function getPayments(tgId: string, limit = 30): Promise<BotPaymentR
 	return query<BotPaymentRow>(
 		`select id, user_id::text as user_id, amount::text as amount, kind,
 		        order_id, platega_id, status, meta,
-		        (extract(epoch from created_at) * 1000)::bigint as created_at_ms
+		        (extract(epoch from created_at) * 1000)::float8 as created_at_ms
 		   from payments where user_id = $1 order by created_at desc limit $2`,
 		[tgId, limit],
 	);

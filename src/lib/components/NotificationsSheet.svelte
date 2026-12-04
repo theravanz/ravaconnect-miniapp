@@ -6,27 +6,6 @@
 	import { ui } from '$lib/stores/app.svelte';
 	import { t } from '$lib/i18n';
 
-	const updates = [
-		{
-			title: 'notifications.newLocation',
-			text: 'notifications.locationAdded',
-			time: 'notifications.today',
-			color: 'bg-lime/12 text-lime',
-		},
-		{
-			title: 'notifications.referral',
-			text: 'notifications.referralText',
-			time: 'notifications.yesterday',
-			color: 'bg-sky-400/10 text-sky-300',
-		},
-		{
-			title: 'notifications.appUpdate',
-			text: 'notifications.appUpdateText',
-			time: 'notifications.previousDate',
-			color: 'bg-amber-300/10 text-amber-200',
-		},
-	];
-
 	function close(): void {
 		ui.notificationsOpen = false;
 	}
@@ -80,23 +59,9 @@
 				</button>
 			</div>
 
-			<div class="mt-4 divide-y divide-white/[0.06]">
-				{#each updates as update (update.title)}
-					<article class="flex gap-3 py-4">
-						<span class="mt-0.5 size-2 shrink-0 rounded-full bg-lime"></span>
-						<div class="min-w-0 flex-1">
-							<div class="flex items-start justify-between gap-2">
-								<h3 class="text-[13px] font-semibold text-white">{t(update.title)}</h3>
-								<span class="shrink-0 rounded-full px-2 py-1 text-[9px] font-semibold {update.color}">
-									{t('notifications.new')}
-								</span>
-							</div>
-							<p class="mt-1 text-[12px] leading-relaxed text-white/55">{t(update.text)}</p>
-							<p class="mt-2 text-[10px] text-white/30">{t(update.time)}</p>
-						</div>
-					</article>
-				{/each}
-			</div>
+			<p class="mt-6 rounded-2xl bg-white/[0.04] px-4 py-6 text-center text-[12px] text-dim">
+				{t('notifications.empty')}
+			</p>
 
 			<button
 				type="button"

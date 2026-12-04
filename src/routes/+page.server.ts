@@ -1,6 +1,5 @@
-import { getBundle } from '$lib/server/remnawave';
+import { emptyBundle } from '$lib/empty';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async () => {
-	return { bundle: await getBundle() };
-};
+// Реальная подписка приходит из /api/session после проверки Telegram initData.
+export const load: PageServerLoad = async () => ({ bundle: emptyBundle() });

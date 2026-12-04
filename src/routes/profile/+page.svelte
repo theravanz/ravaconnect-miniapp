@@ -27,7 +27,13 @@
 					photoUrl: session.payload.user.photoUrl,
 					source: 'telegram' as const,
 				}
-			: getIdentity(),
+			: (getIdentity() ?? {
+					displayName: '',
+					username: '',
+					telegramId: '',
+					photoUrl: null,
+					source: 'telegram' as const,
+				}),
 	);
 	const bundle = $derived(session.payload?.bundle ?? data.bundle);
 	const initials = $derived(
@@ -155,7 +161,7 @@
 
 <div class="mt-5 space-y-4">
 	<ServerMapCard {...data.serverMap} />
-	<ProfileExtras telegramId={identity.telegramId} />
+	<ProfileExtras />
 
 	<section class="overflow-hidden rounded-[26px] border border-line bg-panel">
 		<div class="flex items-center gap-3 px-4 py-4">

@@ -2,7 +2,6 @@
 	import EyeBold from '@solar-icons/svelte/bold/eye';
 	import AltArrowLeftBold from '@solar-icons/svelte/bold/alt-arrow-left';
 	import { resolve } from '$app/paths';
-	import { ui } from '$lib/stores/app.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import { formatDayMonth, formatNumber, expiryDisplay } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
@@ -11,11 +10,17 @@
 	let { bundle }: { bundle: SubscriptionBundle } = $props();
 	let showBalance = $state(false);
 
+	const hasSubscription = $derived(Boolean(bundle.expiresAt));
 	const totalDays = $derived(
-		Math.max(0, Math.ceil((new Date(bundle.expiresAt).getTime() - Date.now()) / 86_400_000)),
+		hasSubscription
+			? Math.max(
+					0,
+					Math.ceil((new Date(bundle.expiresAt).getTime() - Date.now()) / 86_400_000),
+				)
+			: 0,
 	);
 	const display = $derived(expiryDisplay(totalDays));
-	const until = $derived(formatDayMonth(bundle.expiresAt));
+	const until = $derived(hasSubscription ? formatDayMonth(bundle.expiresAt) : '—');
 	const durationLabel = $derived(display.word);
 	const extraLabel = $derived(display.extraDays ? display.extra : null);
 
@@ -117,7 +122,7 @@
 					<p
 						class="mt-2 font-display text-[36px] leading-none font-bold tracking-tight text-white tabular-nums"
 					>
-						{formatNumber(session.payload?.user.referralBalance ?? ui.balance)} ₽
+						{formatNumber(session.payload?.user.referralBalance ?? 0)} ₽
 					</p>
 				</div>
 				<button

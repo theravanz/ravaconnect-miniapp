@@ -8,12 +8,16 @@
 
 import type { SessionPayload, SubscriptionBundle, SubscriptionInfo } from '$lib/types';
 import { DEFAULT_CATALOG } from '$lib/tariffs';
+import { emptyBundle } from '$lib/empty';
 import {
+	botDbEnabled,
+	createTrialSubscription,
 	getBotUser,
 	getLatestPaidMeta,
 	getLatestSubscription,
 	getMiniappCatalog,
 	getPlan,
+	getTrialSettings,
 	type BotSubscriptionRow,
 } from './botdb';
 import {
@@ -41,14 +45,45 @@ function tierFromDevices(devices: number): 'LITE' | 'BASIC' | 'PRO' | 'ULTRA' {
 }
 
 function isSubscriptionActive(sub: BotSubscriptionRow | null): boolean {
-	return Boolean(sub && sub.status === 'active' && sub.expires_at_ms > Date.now());
+	return Boolean(sub && sub.status === 'active' && Number(sub.expires_at_ms) > Date.now());
+}
+
+/**
+ * Подписка пользователя. Если у него ещё никогда не было подписки,
+ * начисляем пробный период из настроек бота (админка → «Пробная подписка»).
+ */
+async function resolveSubscription(
+	tgId: string,
+	username: string | null,
+): Promise<BotSubscriptionRow | null> {
+	const existing = await getLatestSubscription(tgId);
+	if (existing) return existing;
+
+	const trial = await getTrialSettings().catch((error) => {
+		console.warn('[bundle] trial settings failed:', (error as Error).message);
+		return { enabled: false, days: 0 };
+	});
+	if (!trial.enabled || trial.days <= 0) return null;
+
+	try {
+		const created = await createTrialSubscription(tgId, username, trial.days);
+		if (created) console.info(`[bundle] trial ${trial.days}d granted to ${tgId}`);
+		return created;
+	} catch (error) {
+		console.warn('[bundle] trial activation failed:', (error as Error).message);
+		return null;
+	}
+}
+
+function botUsername(): string {
+	return (process.env.BOT_USERNAME ?? 'RavaVPN_bot').replace(/^@/, '');
 }
 
 function panelNeedsSync(user: PanelUser, sub: BotSubscriptionRow, devices: number | null): boolean {
 	if (user.status !== 'ACTIVE') return true;
 	const panelExpiry = new Date(user.expireAt).getTime();
 	if (!Number.isFinite(panelExpiry)) return true;
-	if (panelExpiry + 60_000 < sub.expires_at_ms) return true;
+	if (panelExpiry + 60_000 < Number(sub.expires_at_ms)) return true;
 	if (devices != null && Number(user.hwidDeviceLimit ?? -1) !== devices) return true;
 	return false;
 }
@@ -69,7 +104,7 @@ async function ensurePanelUser(
 	const desired = {
 		tgId,
 		devices: devices ?? 3,
-		expireAt: new Date(sub.expires_at_ms),
+		expireAt: new Date(Number(sub.expires_at_ms)),
 		...(trafficGb !== undefined ? { trafficGb } : {}),
 	};
 
@@ -88,6 +123,39 @@ export async function loadSession(
 	tgId: string,
 	telegram?: { first_name?: string; last_name?: string; username?: string; photo_url?: string },
 ): Promise<SessionPayload> {
+	const displayName =
+		[telegram?.first_name, telegram?.last_name].filter(Boolean).join(' ').trim() ||
+		(telegram?.username ? `@${telegram.username}` : `ID ${tgId}`);
+
+	// Без базы бота показываем честное пустое состояние вместо демо-подписки.
+	if (!botDbEnabled()) {
+		console.warn('[bundle] BOT_DATABASE_URL не настроен — данные подписки недоступны');
+		return {
+			user: {
+				telegramId: tgId,
+				username: telegram?.username ?? null,
+				displayName,
+				photoUrl: telegram?.photo_url ?? null,
+				isBanned: false,
+				referralBalance: 0,
+				referralCode: null,
+				referralLink: null,
+				invitedCount: 0,
+			},
+			bundle: emptyBundle(),
+			subscription: {
+				status: 'none',
+				planKey: null,
+				planLabel: null,
+				devices: 0,
+				expiresAt: null,
+			},
+			devices: [],
+			panel: { enabled: panelEnabled(), linked: false, deviceLimit: null },
+			catalog: DEFAULT_CATALOG,
+		};
+	}
+
 	const botUser = await getBotUser(tgId);
 	if (botUser?.is_banned) {
 		throw new BannedError();
@@ -98,7 +166,7 @@ export async function loadSession(
 		return DEFAULT_CATALOG;
 	});
 
-	const sub = await getLatestSubscription(tgId);
+	const sub = await resolveSubscription(tgId, telegram?.username ?? null);
 	const active = isSubscriptionActive(sub);
 
 	// Что именно куплено в мини-аппе: устройства и лимит трафика лежат в meta
@@ -139,10 +207,10 @@ export async function loadSession(
 	const user = await ensurePanelUser(tgId, sub, devicesKnown, panelTrafficGb);
 
 	const expiresAtMs = active
-		? sub!.expires_at_ms
+		? Number(sub!.expires_at_ms)
 		: user?.expireAt
 			? new Date(user.expireAt).getTime()
-			: (sub?.expires_at_ms ?? Date.now());
+			: (Number(sub?.expires_at_ms) || Date.now());
 
 	const devicesCount = active
 		? (devicesKnown ?? 3)
@@ -179,14 +247,14 @@ export async function loadSession(
 
 	const bundle: SubscriptionBundle = {
 		plan: active ? tier : null,
-		expiresAt: new Date(expiresAtMs).toISOString(),
+		expiresAt: Number.isFinite(expiresAtMs) ? new Date(expiresAtMs).toISOString() : '',
 		subscriptionUrl: user?.subscriptionUrl ?? '',
 		traffic: {
 			mobile: { usedBytes: mobileUsedBytes, limitBytes: mobileLimitBytes },
 			base: { usedBytes: baseUsedBytes, limitBytes: baseLimitBytes },
 		},
 		history,
-		source: user ? 'remnawave' : sub ? 'bot' : 'mock',
+		source: user ? 'remnawave' : sub ? 'bot' : 'none',
 	};
 
 	const subscription: SubscriptionInfo = {
@@ -194,12 +262,10 @@ export async function loadSession(
 		planKey,
 		planLabel: planInfo?.name ?? (user ? `VPN · ${devicesCount || 1} устр.` : null),
 		devices: devicesCount,
-		expiresAt: sub ? new Date(sub.expires_at_ms).toISOString() : (user?.expireAt ?? null),
+		expiresAt: sub ? new Date(Number(sub.expires_at_ms)).toISOString() : (user?.expireAt ?? null),
 	};
 
-	const displayName =
-		[telegram?.first_name, telegram?.last_name].filter(Boolean).join(' ').trim() ||
-		(botUser?.username ? `@${botUser.username}` : `ID ${tgId}`);
+	const referralCode = botUser?.referral_code ?? null;
 
 	return {
 		user: {
@@ -209,6 +275,11 @@ export async function loadSession(
 			photoUrl: telegram?.photo_url ?? null,
 			isBanned: false,
 			referralBalance: Number(botUser?.referral_balance ?? 0) || 0,
+			referralCode,
+			referralLink: referralCode
+				? `https://t.me/${botUsername()}?start=ref_${encodeURIComponent(referralCode)}`
+				: null,
+			invitedCount: Number(botUser?.invited_count ?? 0) || 0,
 		},
 		bundle,
 		subscription,
