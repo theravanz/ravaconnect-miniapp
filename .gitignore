@@ -10,6 +10,7 @@ mini-services
 .env.*
 !.env.example
 .DS_Store
+.vercel
 vite.config.ts.timestamp-*
 
 # platform / sandbox artifacts

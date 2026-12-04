@@ -71,6 +71,8 @@ export interface CreatePlategaPaymentInput {
 	orderId: string;
 	amount: number;
 	planKey: string;
+	/** Описание в платёжном шлюзе; по умолчанию — подписка. */
+	description?: string;
 	paymentMethod: PaymentMethod;
 	returnUrl: string;
 	failedUrl: string;
@@ -95,7 +97,7 @@ export async function createPlategaPayment(
 			amount: Math.round(input.amount * 100) / 100,
 			currency: 'RUB',
 		},
-		description: `Подписка RavaVPN · ${input.planKey}`,
+		description: input.description ?? `Подписка RavaVPN · ${input.planKey}`,
 		return: input.returnUrl,
 		failedUrl: input.failedUrl,
 		payload: input.orderId,

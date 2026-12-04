@@ -138,6 +138,7 @@ export async function loadSession(
 				photoUrl: telegram?.photo_url ?? null,
 				isBanned: false,
 				referralBalance: 0,
+				walletBalance: 0,
 				referralCode: null,
 				referralLink: null,
 				invitedCount: 0,
@@ -275,6 +276,7 @@ export async function loadSession(
 			photoUrl: telegram?.photo_url ?? null,
 			isBanned: false,
 			referralBalance: Number(botUser?.referral_balance ?? 0) || 0,
+			walletBalance: Number(botUser?.wallet_balance ?? 0) || 0,
 			referralCode,
 			referralLink: referralCode
 				? `https://t.me/${botUsername()}?start=ref_${encodeURIComponent(referralCode)}`

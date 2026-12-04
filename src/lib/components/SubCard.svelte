@@ -45,12 +45,12 @@
 
 <div class="relative h-[172px] [perspective:1200px]">
 	<div
-		class="relative h-full [transform-style:preserve-3d] transition-transform duration-700 ease-in-out {showBalance
+		class="flip-card-inner relative h-full transition-transform duration-700 ease-in-out {showBalance
 			? '[transform:rotateY(180deg)]'
 			: ''}"
 	>
 		<div
-			class="card-lime absolute inset-0 overflow-hidden rounded-[26px] p-5 [backface-visibility:hidden]"
+			class="card-lime card-face card-face-front absolute inset-0 overflow-hidden rounded-[26px] p-5"
 			aria-hidden={showBalance}
 			inert={showBalance}
 		>
@@ -101,7 +101,7 @@
 						<p class="mt-0.5 text-[15.5px] font-semibold text-white">{until}</p>
 					</div>
 					<span
-						class="rounded-xl bg-white/30 px-3.5 py-2 font-display text-[12px] font-bold tracking-widest text-white shadow-sm backdrop-blur-sm"
+						class="rounded-xl bg-white/30 px-3.5 py-2 font-display text-[12px] font-bold tracking-widest text-white shadow-sm"
 					>
 						{bundle.plan ?? t('profile.noConnection')}
 					</span>
@@ -110,7 +110,7 @@
 		</div>
 
 		<div
-			class="absolute inset-0 flex flex-col justify-between overflow-hidden rounded-[26px] border border-lime/25 bg-[#182018] p-5 [backface-visibility:hidden] [transform:rotateY(180deg)]"
+			class="card-face card-face-back absolute inset-0 flex flex-col justify-between overflow-hidden rounded-[26px] border border-lime/25 bg-[#182018] p-5"
 			aria-hidden={!showBalance}
 			inert={!showBalance}
 		>
@@ -149,3 +149,23 @@
 		</div>
 	</div>
 </div>
+
+<style>
+	.flip-card-inner {
+		transform-style: preserve-3d;
+		-webkit-transform-style: preserve-3d;
+	}
+
+	.card-face {
+		backface-visibility: hidden;
+		-webkit-backface-visibility: hidden;
+	}
+
+	.card-face-front {
+		transform: rotateY(0deg) translateZ(1px);
+	}
+
+	.card-face-back {
+		transform: rotateY(180deg) translateZ(1px);
+	}
+</style>

@@ -10,6 +10,7 @@ import { SvelteURLSearchParams } from 'svelte/reactivity';
 import { showToast } from '$lib/stores/app.svelte';
 import { setCatalog } from '$lib/stores/catalog.svelte';
 import { getWebApp, haptic } from '$lib/telegram';
+import { t } from '$lib/i18n';
 import type { DurationMonths, PlanId } from '$lib/tariffs';
 import type { SessionPayload } from '$lib/types';
 
@@ -137,6 +138,54 @@ export async function purchase(
 	}
 }
 
+/** Создаёт платёж на пополнение кошелька. */
+export async function topupWallet(
+	amount: number,
+	paymentMethod: 'card' | 'sbp' | 'crypto',
+): Promise<{ paymentUrl: string; orderId: string; amount: number }> {
+	if (!isTelegram()) throw new Error('Пополнение доступно только внутри Telegram');
+	const res = await fetch('/api/wallet/topup', {
+		method: 'POST',
+		headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+		body: JSON.stringify({ amount, paymentMethod }),
+	});
+	const data = (await res.json().catch(() => ({}))) as
+		{ paymentUrl: string; orderId: string; amount: number } | { error?: string };
+	if (!res.ok) throw new Error(('error' in data && data.error) || `HTTP ${res.status}`);
+	const result = data as { paymentUrl: string; orderId: string; amount: number };
+	session.pendingOrder = result.orderId;
+	return result;
+}
+
+/** Оплачивает подписку с кошелька без платёжного шлюза. */
+export async function payFromWallet(
+	input: Omit<PurchaseRequest, 'paymentMethod'>,
+): Promise<{ orderId: string; amount: number; expiresAt: string; balance: number }> {
+	if (!isTelegram()) throw new Error('Оплата доступна только внутри Telegram');
+	session.purchasing = true;
+	try {
+		const res = await fetch('/api/wallet/pay', {
+			method: 'POST',
+			headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+			body: JSON.stringify(input),
+		});
+		const data = (await res.json().catch(() => ({}))) as
+			| { orderId: string; amount: number; expiresAt: string; balance: number }
+			| { error?: string };
+		if (!res.ok) throw new Error(('error' in data && data.error) || `HTTP ${res.status}`);
+		const result = data as {
+			orderId: string;
+			amount: number;
+			expiresAt: string;
+			balance: number;
+		};
+		if (session.payload) session.payload.user.walletBalance = result.balance;
+		return result;
+	} finally {
+		session.purchasing = false;
+	}
+}
+
 export async function checkOrder(orderId: string): Promise<'pending' | 'paid' | 'failed' | null> {
 	if (!isTelegram()) return null;
 	try {
@@ -156,7 +205,12 @@ let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let pollStartedAt = 0;
 
 /** Опрашивает статус платежа; после оплаты обновляет сессию. */
-export function watchOrder(orderId: string, timeoutMs = 600_000): void {
+export function watchOrder(
+	orderId: string,
+	timeoutMs = 600_000,
+	kind: 'subscription' | 'topup' = 'subscription',
+	onPaid?: () => void,
+): void {
 	if (pollTimer) clearTimeout(pollTimer);
 	pollStartedAt = Date.now();
 	session.pendingOrder = orderId;
@@ -168,9 +222,15 @@ export function watchOrder(orderId: string, timeoutMs = 600_000): void {
 		if (status === 'paid') {
 			session.pendingOrder = null;
 			haptic('success');
-			showToast('Оплата получена — подписка обновлена', 'check');
+			showToast(
+				kind === 'topup'
+					? t('wallet.topupPaid')
+					: 'Оплата получена — подписка обновлена',
+				'check',
+			);
 			await refreshSession();
 			void refreshHistory();
+			onPaid?.();
 			cleanPaymentQuery();
 			return;
 		}
@@ -200,6 +260,7 @@ function cleanPaymentQuery(): void {
 		const url = new URL(window.location.href);
 		url.searchParams.delete('payment');
 		url.searchParams.delete('order');
+		url.searchParams.delete('type');
 		window.history.replaceState({}, '', url.toString());
 	} catch {
 		// ignore
@@ -212,8 +273,9 @@ export function handlePaymentReturn(): void {
 	const params = new SvelteURLSearchParams(window.location.search);
 	const order = params.get('order');
 	const payment = params.get('payment');
+	const kind = params.get('type') === 'topup' ? 'topup' : 'subscription';
 	if (payment === 'success' && order) {
-		watchOrder(order);
+		watchOrder(order, 600_000, kind);
 	} else if (payment === 'failed') {
 		showToast('Оплата отменена или не прошла', 'info');
 		cleanPaymentQuery();

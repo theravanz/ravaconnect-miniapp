@@ -78,6 +78,8 @@ export interface SessionPayload {
 		isBanned: boolean;
 		/** Реферальный баланс из базы бота, ₽. */
 		referralBalance: number;
+		/** Баланс кошелька для оплаты подписок, ₽. */
+		walletBalance: number;
 		/** Реферальный код для приглашения друзей. */
 		referralCode: string | null;
 		/** Готовая ссылка-приглашение в бота. */

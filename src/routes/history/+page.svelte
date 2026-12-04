@@ -38,7 +38,7 @@
 					: payment.kind === 'referral'
 						? 'referral'
 						: 'subscription',
-			amount: -Number(payment.amount),
+			amount: payment.kind === 'topup' ? Number(payment.amount) : -Number(payment.amount),
 			status:
 				payment.status === 'paid'
 					? 'completed'
@@ -50,6 +50,7 @@
 	);
 
 	const referralBalance = $derived(session.payload?.user.referralBalance ?? 0);
+	const walletBalance = $derived(session.payload?.user.walletBalance ?? 0);
 
 	function statusLabel(status: HistoryItem['status']): string {
 		if (status === 'pending') return t('history.pending');
@@ -65,20 +66,34 @@
 <SubHeader title={t('history.title')} subtitle={t('history.subtitle')} />
 
 <section class="mt-5 rounded-[24px] border border-lime/20 bg-lime/[0.06] p-5">
-	<div class="flex items-center gap-3">
-		<span class="flex size-10 items-center justify-center rounded-2xl bg-lime/10 text-lime">
-			<Wallet2Bold class="size-[20px]" />
-		</span>
-		<div>
-			<p class="text-[11px] text-dim">{t('history.referralBalance')}</p>
-			<p class="mt-0.5 font-display text-[24px] font-bold text-white">
-				{formatNumber(referralBalance)} ₽
-			</p>
+	<div class="flex items-start justify-between gap-3">
+		<div class="flex items-center gap-3">
+			<span class="flex size-10 items-center justify-center rounded-2xl bg-lime/10 text-lime">
+				<Wallet2Bold class="size-[20px]" />
+			</span>
+			<div>
+				<p class="text-[11px] text-dim">{t('wallet.balance')}</p>
+				<p class="mt-0.5 font-display text-[24px] font-bold text-white">
+					{formatNumber(walletBalance)} ₽
+				</p>
+			</div>
 		</div>
+		<a
+			href={resolve('/topup')}
+			class="tap shrink-0 rounded-full bg-lime px-3.5 py-2 text-[11px] font-bold text-night"
+		>
+			{t('wallet.topup')}
+		</a>
 	</div>
+
+	<div class="mt-4 flex items-center justify-between border-t border-white/[0.07] pt-3">
+		<span class="text-[12px] text-dim">{t('history.referralBalance')}</span>
+		<span class="text-[13px] font-semibold text-lime">{formatNumber(referralBalance)} ₽</span>
+	</div>
+
 	<a
 		href={resolve('/tariffs')}
-		class="mt-4 flex items-center justify-between border-t border-white/[0.07] pt-3"
+		class="mt-3 flex items-center justify-between border-t border-white/[0.07] pt-3"
 	>
 		<span class="text-[12px] text-dim">{t('history.paySubscription')}</span>
 		<span class="flex items-center gap-1 text-[13px] font-semibold text-lime">

@@ -4,11 +4,20 @@
 	 */
 	import { fade, fly } from 'svelte/transition';
 	import { quintOut } from 'svelte/easing';
+	import { resolve } from '$app/paths';
 	import CloseBold from '@solar-icons/svelte/bold/close';
 	import ArrowRightBold from '@solar-icons/svelte/bold/arrow-right';
 	import AltArrowLeftBold from '@solar-icons/svelte/bold/alt-arrow-left';
+	import Wallet2Bold from '@solar-icons/svelte/bold/wallet-2';
 	import { showToast, ui } from '$lib/stores/app.svelte';
-	import { purchase, watchOrder } from '$lib/stores/session.svelte';
+	import {
+		payFromWallet,
+		purchase,
+		refreshHistory,
+		refreshSession,
+		session,
+		watchOrder,
+	} from '$lib/stores/session.svelte';
 	import { haptic, openExternal } from '$lib/telegram';
 	import { t } from '$lib/i18n';
 	import { formatNumber } from '$lib/utils/format';
@@ -16,6 +25,7 @@
 	import { catalog } from '$lib/stores/catalog.svelte';
 
 	type PaymentMethod = 'card' | 'sbp' | 'crypto';
+	type PayMethod = PaymentMethod | 'wallet';
 
 	interface Props {
 		open: boolean;
@@ -45,7 +55,7 @@
 
 	let step = $state<1 | 2>(1);
 	let promoCode = $state('');
-	let paymentMethod = $state<PaymentMethod>('card');
+	let payMethod = $state<PayMethod>('card');
 	let paying = $state(false);
 
 	// Безопасное получение данных плана из актуального каталога бота
@@ -76,27 +86,46 @@
 		};
 	});
 
+	const total = $derived(pricing.total);
+	const walletBalance = $derived(session.payload?.user.walletBalance ?? 0);
+	const canPayFromWallet = $derived(walletBalance + 0.001 >= total);
+
 	$effect(() => {
 		if (open) {
 			step = 1;
 			promoCode = '';
-			paymentMethod = 'card';
+			payMethod = walletBalance + 0.001 >= total ? 'wallet' : 'card';
 		}
 	});
-
-	const total = $derived(pricing.total);
 
 	async function createPayment(): Promise<void> {
 		if (!planId || paying) return;
 		paying = true;
 		try {
+			if (payMethod === 'wallet') {
+				await payFromWallet({
+					planId,
+					months,
+					devices,
+					trafficIdx,
+					lteIdx,
+					promo: promoCode.trim() || undefined,
+				});
+				haptic('success');
+				showToast(t('wallet.paySuccess'), 'check');
+				await refreshSession();
+				void refreshHistory();
+				onclose();
+				return;
+			}
+
 			const result = await purchase({
 				planId,
 				months,
 				devices,
 				trafficIdx,
 				lteIdx,
-				paymentMethod,
+				paymentMethod: payMethod,
 				promo: promoCode.trim() || undefined,
 			});
 			haptic('success');
@@ -265,7 +294,58 @@
 							autocomplete="off"
 						/>
 
-						<div class="mt-5 grid grid-cols-2 gap-2.5">
+						<button
+							type="button"
+							class="mt-5 flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors {payMethod ===
+							'wallet'
+								? 'border-lime/50 bg-lime/10'
+								: 'border-white/[0.08] bg-white/[0.03]'}"
+							aria-pressed={payMethod === 'wallet'}
+							onclick={() => (payMethod = 'wallet')}
+						>
+							<span
+								class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-lime/10 text-lime"
+							>
+								<Wallet2Bold class="size-[18px]" />
+							</span>
+							<span class="min-w-0 flex-1">
+								<span class="block text-[13px] font-bold text-white">
+									{t('wallet.payFromBalance')}
+								</span>
+								<span
+									class="mt-0.5 block text-[11px] {canPayFromWallet
+										? 'text-white/45'
+										: 'text-amber-300'}"
+								>
+									{t('wallet.balanceShort')}: {formatNumber(walletBalance)} ₽
+								</span>
+							</span>
+							<span
+								class="flex size-5 shrink-0 items-center justify-center rounded-full border {payMethod ===
+								'wallet'
+									? 'border-lime bg-lime'
+									: 'border-white/20'}"
+							>
+								{#if payMethod === 'wallet'}
+									<span class="size-2 rounded-full bg-night"></span>
+								{/if}
+							</span>
+						</button>
+						{#if payMethod === 'wallet' && !canPayFromWallet}
+							<p class="mt-2 text-[11px] leading-relaxed text-amber-300">
+								{t('wallet.insufficientHint', {
+									amount: formatNumber(Math.max(0, total - walletBalance)),
+								})}
+								<a href={resolve('/topup')} class="font-semibold text-lime underline">
+									{t('wallet.topup')}
+								</a>
+							</p>
+						{/if}
+
+						<p class="mt-5 mb-2 text-[11px] font-medium text-white/35">
+							{t('wallet.orPayOnline')}
+						</p>
+						<div class="grid grid-cols-2 gap-2.5">
 							{#each [
 								{ id: 'card', title: 'PLATEGA', subtitle: t('topup.card') },
 								{ id: 'sbp', title: 'PLATEGA', subtitle: t('topup.sbp') },
@@ -273,11 +353,11 @@
 							] as method (method.id)}
 								<button
 									type="button"
-									class="rounded-2xl border p-3 text-left transition-colors {paymentMethod === method.id
+									class="rounded-2xl border p-3 text-left transition-colors {payMethod === method.id
 										? 'border-lime/50 bg-lime/10'
 										: 'border-white/[0.08] bg-white/[0.03]'}"
-									aria-pressed={paymentMethod === method.id}
-									onclick={() => (paymentMethod = method.id as PaymentMethod)}
+									aria-pressed={payMethod === method.id}
+									onclick={() => (payMethod = method.id as PaymentMethod)}
 								>
 									<span class="block text-[12px] font-bold text-white">{method.title}</span>
 									<span class="mt-1 block text-[11px] text-white/45">{method.subtitle}</span>
@@ -288,12 +368,14 @@
 						<button
 							type="button"
 							class="accent-btn tap mt-6 w-full rounded-full py-4 text-[15px] font-bold disabled:opacity-60"
-							disabled={paying}
+							disabled={paying || (payMethod === 'wallet' && !canPayFromWallet)}
 							onclick={createPayment}
 						>
 							{paying
 								? t('purchase.creating')
-								: t('upgrade.pay', { amount: formatNumber(total) })}
+								: payMethod === 'wallet'
+									? t('wallet.payWith', { amount: formatNumber(total) })
+									: t('upgrade.pay', { amount: formatNumber(total) })}
 						</button>
 						<p class="mt-2 pb-2 text-center text-[10px] text-white/30">
 							{t('purchase.secure')}

@@ -10,6 +10,7 @@ export default tsEslint.config(
 		ignores: [
 			'build/',
 			'.svelte-kit/',
+			'.vercel/',
 			'dist/',
 			'node_modules/',
 			'bot/',

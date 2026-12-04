@@ -22,6 +22,7 @@ export interface BotUserRow {
 	username: string | null;
 	is_banned: boolean;
 	referral_balance: number;
+	wallet_balance: number;
 	referral_code: string | null;
 	invited_count: number;
 }
@@ -107,11 +108,33 @@ function isMissingTable(error: unknown): boolean {
 	return code === '42P01' || code === 'P2021';
 }
 
+/**
+ * Лениво создаёт колонку кошелька. Бот применяет ту же миграцию при
+ * старте, но мини-апп может обновиться раньше — тогда баланс просто
+ * будет нулевым, а не сломает сессию.
+ */
+let walletColumnChecked = false;
+export async function ensureWalletColumn(): Promise<void> {
+	if (walletColumnChecked || !botDbEnabled()) return;
+	// Пробуем один раз за жизнь процесса: повторять DDL на каждый запрос
+	// бессмысленно, а бот всё равно применит миграцию при старте.
+	walletColumnChecked = true;
+	try {
+		await query(
+			`alter table users add column if not exists wallet_balance numeric(10,2) not null default 0`,
+		);
+	} catch (error) {
+		console.warn('[botdb] wallet column unavailable:', (error as Error).message);
+	}
+}
+
 export async function getBotUser(tgId: string): Promise<BotUserRow | null> {
+	await ensureWalletColumn();
 	try {
 		const rows = await query<BotUserRow>(
 			`select id::text as id, username, coalesce(is_banned, false) as is_banned,
 			        coalesce(referral_balance, 0)::float8 as referral_balance,
+			        coalesce(wallet_balance, 0)::float8 as wallet_balance,
 			        referral_code,
 			        (select count(*) from users invited where invited.invited_by = users.id)::int
 			          as invited_count
@@ -122,13 +145,17 @@ export async function getBotUser(tgId: string): Promise<BotUserRow | null> {
 	} catch (error) {
 		if (!isMissingColumn(error)) throw error;
 		// Реферальных колонок ещё нет в базе — отдаём пользователя без них.
-		const rows = await query<Omit<BotUserRow, 'referral_code' | 'invited_count'>>(
+		const rows = await query<
+			Omit<BotUserRow, 'referral_code' | 'invited_count' | 'wallet_balance'>
+		>(
 			`select id::text as id, username, coalesce(is_banned, false) as is_banned,
 			        coalesce(referral_balance, 0)::float8 as referral_balance
 			   from users where id = $1 limit 1`,
 			[tgId],
 		);
-		return rows[0] ? { ...rows[0], referral_code: null, invited_count: 0 } : null;
+		return rows[0]
+			? { ...rows[0], referral_code: null, invited_count: 0, wallet_balance: 0 }
+			: null;
 	}
 }
 
@@ -640,4 +667,173 @@ export async function getPayments(tgId: string, limit = 30): Promise<BotPaymentR
 		   from payments where user_id = $1 order by created_at desc limit $2`,
 		[tgId, limit],
 	);
+}
+
+/* ─────────────────────────── Кошелёк ─────────────────────────── */
+
+export class InsufficientFundsError extends Error {
+	constructor(
+		readonly balance: number,
+		readonly required: number,
+	) {
+		super('Недостаточно средств на балансе');
+		this.name = 'InsufficientFundsError';
+	}
+}
+
+export interface CreateTopupInput {
+	tgId: string;
+	amount: number;
+	paymentMethod: string;
+}
+
+/** Создаёт платёж на пополнение кошелька. */
+export async function createTopupPayment(
+	input: CreateTopupInput,
+): Promise<{ id: number; orderId: string }> {
+	const orderId = crypto.randomUUID();
+	const meta = JSON.stringify({
+		source: 'miniapp',
+		purpose: 'wallet',
+		payment_method: input.paymentMethod,
+	});
+
+	const rows = await query<{ id: number }>(
+		`insert into payments (user_id, amount, kind, order_id, status, meta)
+		 values ($1, $2, 'topup', $3, 'pending', $4)
+		 returning id`,
+		[input.tgId, input.amount, orderId, meta],
+	);
+
+	return { id: Number(rows[0].id), orderId };
+}
+
+export interface WalletSubscriptionInput {
+	tgId: string;
+	/** Внешний orderId (чтобы заранее зарезервировать промокод). */
+	orderId?: string;
+	amount: number;
+	planKey: string;
+	planDays: number;
+	devices: number;
+	planId: string;
+	months: number;
+	trafficGb?: number | null;
+	lteGb?: number | null;
+	promoCode?: string;
+	unlimited?: boolean;
+}
+
+export interface WalletSubscriptionResult {
+	orderId: string;
+	expiresAt: Date;
+	balance: number;
+}
+
+/**
+ * Списывает стоимость подписки с кошелька и сразу создаёт оплаченную
+ * подписку. Баланс и подписка меняются в одной транзакции с блокировкой
+ * строки пользователя, поэтому двойное списание невозможно.
+ */
+export async function createWalletSubscription(
+	input: WalletSubscriptionInput,
+): Promise<WalletSubscriptionResult> {
+	await ensureWalletColumn();
+	const orderId = input.orderId ?? crypto.randomUUID();
+	const meta = JSON.stringify({
+		plan_key: input.planKey,
+		devices: input.devices,
+		payment_method: 'wallet',
+		plan_id: input.planId,
+		months: input.months,
+		...(input.trafficGb !== undefined ? { traffic_gb: input.trafficGb } : {}),
+		...(input.lteGb !== undefined ? { lte_gb: input.lteGb } : {}),
+		...(input.promoCode ? { promo_code: input.promoCode } : {}),
+		...(input.unlimited ? { unlimited: true } : {}),
+		source: 'miniapp',
+	});
+
+	const client = await pool().connect();
+	try {
+		await client.query('begin');
+
+		const user = await client.query<{ wallet_balance: number }>(
+			`select coalesce(wallet_balance, 0)::float8 as wallet_balance
+			   from users where id = $1 for update`,
+			[input.tgId],
+		);
+		if (!user.rowCount) {
+			await client.query('rollback');
+			throw new Error('Пользователь не найден');
+		}
+
+		const balance = Number(user.rows[0].wallet_balance) || 0;
+		if (balance + 0.001 < input.amount) {
+			await client.query('rollback');
+			throw new InsufficientFundsError(balance, input.amount);
+		}
+
+		const updated = await client.query<{ wallet_balance: number }>(
+			`update users set wallet_balance = coalesce(wallet_balance, 0) - $2
+			  where id = $1
+			  returning coalesce(wallet_balance, 0)::float8 as wallet_balance`,
+			[input.tgId, input.amount],
+		);
+
+		const current = await client.query<{ expires_at_ms: number | null }>(
+			`select (extract(epoch from max(expires_at)) * 1000)::float8 as expires_at_ms
+			   from subscriptions
+			  where user_id = $1 and status <> 'cancelled' and expires_at > now()`,
+			[input.tgId],
+		);
+		const base = Math.max(
+			Date.now(),
+			Number(current.rows[0]?.expires_at_ms ?? 0) || 0,
+		);
+		const expiresAt = new Date(base + input.planDays * 86_400_000);
+		// Колонка — timestamp without time zone: передаём наивный UTC,
+		// иначе Postgres сдвинет время на таймзону сессии.
+		const expiresAtSql = expiresAt.toISOString().replace('T', ' ').replace('Z', '');
+
+		const subscription = await client.query<{ expires_at_ms: number }>(
+			`insert into subscriptions (user_id, plan, status, devices, expires_at)
+			 values ($1, $2, 'active', $3, $4)
+			 returning (extract(epoch from expires_at) * 1000)::float8 as expires_at_ms`,
+			[input.tgId, input.planKey, input.devices, expiresAtSql],
+		);
+
+		await client.query(
+			`insert into payments (user_id, amount, kind, order_id, status, meta)
+			 values ($1, $2, 'subscription', $3, 'paid', $4)`,
+			[input.tgId, input.amount, orderId, meta],
+		);
+
+		await client.query('commit');
+
+		return {
+			orderId,
+			expiresAt: new Date(Number(subscription.rows[0].expires_at_ms)),
+			balance: Number(updated.rows[0].wallet_balance) || 0,
+		};
+	} catch (error) {
+		await client.query('rollback').catch(() => undefined);
+		throw error;
+	} finally {
+		client.release();
+	}
+}
+
+/** Помечает резерв промокода оплаченным (для покупки с кошелька). */
+export async function confirmPromo(orderId: string): Promise<void> {
+	try {
+		await query(
+			`update promo_redemptions set status = 'paid'
+			  where order_id = $1 and status = 'pending'`,
+			[orderId],
+		);
+	} catch (error) {
+		if (!isMissingTable(error)) {
+			console.warn('[botdb] promo confirm skipped:', (error as Error).message);
+		}
+	}
 }

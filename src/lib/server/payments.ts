@@ -122,21 +122,20 @@ export interface CreatePurchaseResult {
 	amount: number;
 }
 
-function appBaseUrl(): string {
-	const raw =
-		process.env.PUBLIC_APP_URL || process.env.MINIAPP_URL || 'https://app.ravaconnect.space';
-	return raw.replace(/\/+$/, '');
+export interface ResolvedOrder {
+	resolved: ResolvedPurchase;
+	amount: number;
+	promo?: { code: string; kind: string; value: number };
+	trafficGb: number | null;
+	lteGb: number | null;
+	unlimited: boolean;
 }
 
-export async function createPurchase(
-	tgId: string,
-	username: string | null,
-	input: PurchaseInput,
-): Promise<CreatePurchaseResult> {
-	if (!botDbEnabled()) {
-		throw new Error('BOT_DATABASE_URL не настроен на сервере мини-приложения');
-	}
-
+/**
+ * Считает заказ по актуальному каталогу и проверяет промокод.
+ * Общая логика для оплаты через Platega и с кошелька.
+ */
+export async function resolveOrder(input: PurchaseInput, tgId: string): Promise<ResolvedOrder> {
 	// Цены берём из базы бота (miniapp_tariffs), а не из клиента.
 	const catalog = await getMiniappCatalog();
 	const resolved = resolvePurchase(input, catalog);
@@ -166,8 +165,36 @@ export async function createPurchase(
 
 	// Безлимитный промокод перекрывает лимиты трафика на купленный период.
 	const unlimited = promo?.kind === 'unlimited';
-	const trafficGb = unlimited ? null : resolved.trafficGb;
-	const lteGb = unlimited ? null : resolved.lteGb;
+	return {
+		resolved,
+		amount,
+		promo,
+		trafficGb: unlimited ? null : resolved.trafficGb,
+		lteGb: unlimited ? null : resolved.lteGb,
+		unlimited,
+	};
+}
+
+export function appBaseUrl(): string {
+	const raw =
+		process.env.PUBLIC_APP_URL || process.env.MINIAPP_URL || 'https://app.ravaconnect.space';
+	return raw.replace(/\/+$/, '');
+}
+
+export async function createPurchase(
+	tgId: string,
+	username: string | null,
+	input: PurchaseInput,
+): Promise<CreatePurchaseResult> {
+	if (!botDbEnabled()) {
+		throw new Error('BOT_DATABASE_URL не настроен на сервере мини-приложения');
+	}
+
+	// Цены, скидки и промокод считает общая функция.
+	const { resolved, amount, promo, trafficGb, lteGb, unlimited } = await resolveOrder(
+		input,
+		tgId,
+	);
 
 	// Пользователь мог ни разу не открывать бота — платежу нужен users.id.
 	await ensureBotUser(tgId, username);

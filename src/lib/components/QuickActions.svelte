@@ -3,13 +3,18 @@
 	import HistoryBold from '@solar-icons/svelte/bold/history';
 	import CardBold from '@solar-icons/svelte/bold/card';
 	import DevicesBold from '@solar-icons/svelte/bold/devices';
+	import AltArrowRightBold from '@solar-icons/svelte/bold/alt-arrow-right';
 	import { resolve } from '$app/paths';
 	import { haptic } from '$lib/telegram';
+	import { session } from '$lib/stores/session.svelte';
+	import { formatNumber } from '$lib/utils/format';
 	import SubCard from './SubCard.svelte';
 	import type { SubscriptionBundle } from '$lib/types';
 	import { t } from '$lib/i18n';
 
 	let { bundle }: { bundle: SubscriptionBundle } = $props();
+
+	const walletBalance = $derived(session.payload?.user.walletBalance ?? 0);
 
 	type ActionRoute = '/devices' | '/history' | '/tariffs';
 
@@ -37,4 +42,21 @@
 			</a>
 		{/each}
 	</div>
+
+	<a
+		href={resolve('/topup')}
+		class="tap mt-2.5 flex items-center justify-between rounded-[18px] bg-raised px-4 py-3 ring-1 ring-white/[0.05] ring-inset"
+		onclick={() => haptic('light')}
+	>
+		<span class="flex items-center gap-2.5">
+			<span class="flex size-8 items-center justify-center rounded-xl bg-lime/10 text-lime">
+				<Wallet2Bold class="size-[17px]" />
+			</span>
+			<span class="text-[12px] font-medium text-dim">{t('wallet.balanceShort')}</span>
+		</span>
+		<span class="flex items-center gap-1.5 text-[13px] font-bold text-lime">
+			{formatNumber(walletBalance)} ₽
+			<AltArrowRightBold class="size-4" />
+		</span>
+	</a>
 </section>
