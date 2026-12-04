@@ -12,7 +12,7 @@
 	import { ui } from '$lib/stores/app.svelte';
 	import { t } from '$lib/i18n';
 	import { formatNumber } from '$lib/utils/format';
-	import { planPricing, customRange, type DurationMonths, type PlanInfo } from '$lib/tariffs';
+	import { planPricing, customRange, iconTransforms, type DurationMonths, type PlanInfo } from '$lib/tariffs';
 	import { catalog } from '$lib/stores/catalog.svelte';
 
 	let {
@@ -77,6 +77,8 @@
 		}
 		onselect?.();
 	}
+
+	const currentIconTransform = $derived(iconTransforms[plan.id] ?? 'translate-x-2');
 
 	function onKeydown(event: KeyboardEvent): void {
 		if (event.key === 'Enter' || event.key === ' ') {
@@ -193,7 +195,7 @@
 				</div>
 			</div>
 
-			<div class="pointer-events-none absolute bottom-0 right-0 top-0 w-[65%] overflow-hidden">
+			<div class="pointer-events-none absolute bottom-0 right-0 top-0 w-[60%] overflow-hidden py-3 sm:py-4">
 				<div
 					class="absolute inset-0 bg-radial from-lime/10 to-transparent opacity-30"
 					aria-hidden="true"
@@ -202,7 +204,7 @@
 					src={plan.image}
 					alt=""
 					loading="lazy"
-					class="h-full w-full object-contain object-right"
+					class="h-full w-full object-contain object-right transition-transform duration-300 {currentIconTransform}"
 				/>
 			</div>
 		</div>

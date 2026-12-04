@@ -135,6 +135,16 @@ export const DEFAULT_CATALOG: TariffCatalog = {
 	},
 };
 
+export const iconTransforms: Record<string, string> = {
+	LITE: 'rotate-[-10deg] translate-x-3 scale-95', 
+	BASIC: 'rotate-[10deg] translate-x-4 scale-95', 
+	PRO: 'rotate-[-13deg] translate-x-8.5 scale-90',  
+	ULTRA: 'rotate-[12deg] translate-x-9 scale-90',  
+	CUSTOM: 'rotate-[-12deg] translate-x-7 translate-y-3 scale-95',
+
+};
+
+
 /* ─────────────────────────── Длительность ─────────────────────────── */
 
 export function durationLabel(months: DurationMonths): string {
