@@ -41,6 +41,7 @@
 	});
 
 	const shownValue = $derived(shown < 0 ? display.value : shown);
+	const walletBalance = $derived(session.payload?.user.walletBalance ?? 0);
 </script>
 
 <div class="relative h-[172px] [perspective:1200px]">
@@ -117,12 +118,12 @@
 			<div class="flex items-start justify-between gap-3">
 				<div>
 					<p class="text-[10.5px] font-semibold tracking-[0.14em] text-lime/75 uppercase">
-						{t('history.referralBalance')}
+						{t('wallet.balanceShort')}
 					</p>
 					<p
 						class="mt-2 font-display text-[36px] leading-none font-bold tracking-tight text-white tabular-nums"
 					>
-						{formatNumber(session.payload?.user.referralBalance ?? 0)} ₽
+						{formatNumber(walletBalance)} ₽
 					</p>
 				</div>
 				<button
@@ -136,13 +137,13 @@
 			</div>
 			<div class="flex items-end justify-between gap-3">
 				<p class="max-w-[185px] text-[11px] leading-relaxed text-white/55">
-					{t('profile.referralHint')}
+					{t('wallet.topupHint')}
 				</p>
 				<a
-					href={resolve('/history')}
+					href={resolve('/topup')}
 					class="flex items-center gap-1 rounded-xl bg-lime px-3 py-2 text-[11px] font-bold text-night"
 				>
-					{t('nav.history')}
+					{t('wallet.topup')}
 					<AltArrowLeftBold class="size-3 rotate-180" />
 				</a>
 			</div>

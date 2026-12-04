@@ -5,6 +5,7 @@
 	import Wallet2Bold from '@solar-icons/svelte/bold/wallet-2';
 	import ArrowUpBold from '@solar-icons/svelte/bold/arrow-up';
 	import CardBold from '@solar-icons/svelte/bold/card';
+	import AltArrowRightBold from '@solar-icons/svelte/bold/alt-arrow-right';
 	import { refreshHistory, session } from '$lib/stores/session.svelte';
 	import { t } from '$lib/i18n';
 	import { formatDayMonth, formatNumber } from '$lib/utils/format';
@@ -49,9 +50,6 @@
 		})),
 	);
 
-	const referralBalance = $derived(session.payload?.user.referralBalance ?? 0);
-	const walletBalance = $derived(session.payload?.user.walletBalance ?? 0);
-
 	function statusLabel(status: HistoryItem['status']): string {
 		if (status === 'pending') return t('history.pending');
 		if (status === 'failed') return t('history.failed');
@@ -65,41 +63,27 @@
 
 <SubHeader title={t('history.title')} subtitle={t('history.subtitle')} />
 
-<section class="mt-5 rounded-[24px] border border-lime/20 bg-lime/[0.06] p-5">
-	<div class="flex items-start justify-between gap-3">
-		<div class="flex items-center gap-3">
-			<span class="flex size-10 items-center justify-center rounded-2xl bg-lime/10 text-lime">
-				<Wallet2Bold class="size-[20px]" />
+<section class="mt-5 overflow-hidden rounded-[22px] border border-line bg-panel">
+	<a href={resolve('/topup')} class="tap flex items-center justify-between px-4 py-4">
+		<span class="flex items-center gap-2.5">
+			<span class="flex size-9 items-center justify-center rounded-xl bg-lime/10 text-lime">
+				<Wallet2Bold class="size-[18px]" />
 			</span>
-			<div>
-				<p class="text-[11px] text-dim">{t('wallet.balance')}</p>
-				<p class="mt-0.5 font-display text-[24px] font-bold text-white">
-					{formatNumber(walletBalance)} ₽
-				</p>
-			</div>
-		</div>
-		<a
-			href={resolve('/topup')}
-			class="tap shrink-0 rounded-full bg-lime px-3.5 py-2 text-[11px] font-bold text-night"
-		>
-			{t('wallet.topup')}
-		</a>
-	</div>
-
-	<div class="mt-4 flex items-center justify-between border-t border-white/[0.07] pt-3">
-		<span class="text-[12px] text-dim">{t('history.referralBalance')}</span>
-		<span class="text-[13px] font-semibold text-lime">{formatNumber(referralBalance)} ₽</span>
-	</div>
-
+			<span class="text-[13px] font-medium text-fog">{t('wallet.topup')}</span>
+		</span>
+		<AltArrowRightBold class="size-4 text-lime" />
+	</a>
 	<a
 		href={resolve('/tariffs')}
-		class="mt-3 flex items-center justify-between border-t border-white/[0.07] pt-3"
+		class="tap flex items-center justify-between border-t border-line px-4 py-4"
 	>
-		<span class="text-[12px] text-dim">{t('history.paySubscription')}</span>
-		<span class="flex items-center gap-1 text-[13px] font-semibold text-lime">
-			<CardBold class="size-4" />
-			{t('nav.tariffs')}
+		<span class="flex items-center gap-2.5">
+			<span class="flex size-9 items-center justify-center rounded-xl bg-white/[0.05] text-dim">
+				<CardBold class="size-[18px]" />
+			</span>
+			<span class="text-[13px] font-medium text-fog">{t('history.paySubscription')}</span>
 		</span>
+		<AltArrowRightBold class="size-4 text-lime" />
 	</a>
 </section>
 

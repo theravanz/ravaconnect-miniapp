@@ -11,7 +11,6 @@
 	import { quintOut } from 'svelte/easing';
 	import { resolve } from '$app/paths';
 	import Wallet2Bold from '@solar-icons/svelte/bold/wallet-2';
-	import HistoryBold from '@solar-icons/svelte/bold/history';
 	import AltArrowRightBold from '@solar-icons/svelte/bold/alt-arrow-right';
 	import PageTitle from '$lib/components/PageTitle.svelte';
 	import SegmentedControl from '$lib/components/SegmentedControl.svelte';
@@ -69,9 +68,6 @@
 				})
 			: t('tariffs.noActive'),
 	);
-
-	const walletBalance = $derived(session.payload?.user.walletBalance ?? 0);
-	const referralBalance = $derived(session.payload?.user.referralBalance ?? 0);
 
 	function select(planId: PlanId): void {
 		haptic('light');
@@ -163,37 +159,16 @@
 
 <PageTitle title={t('tariffs.title')} subtitle={statusText} />
 
-<div class="mt-4 grid grid-cols-2 gap-2.5">
-	<a
-		href={resolve('/topup')}
-		class="tap rounded-[20px] border border-lime/25 bg-lime/[0.06] p-3.5"
-	>
-		<span class="flex items-center gap-1.5 text-[10px] font-medium text-lime/80">
-			<Wallet2Bold class="size-3.5" />
-			{t('wallet.balanceShort')}
-		</span>
-		<span class="mt-1 block font-display text-[18px] font-bold text-white">
-			{formatNumber(walletBalance)} ₽
-		</span>
-		<span class="mt-1 flex items-center gap-1 text-[10px] font-semibold text-lime">
-			{t('wallet.topup')}
-			<AltArrowRightBold class="size-3" />
-		</span>
-	</a>
-	<a href={resolve('/history')} class="tap rounded-[20px] border border-line bg-panel p-3.5">
-		<span class="flex items-center gap-1.5 text-[10px] font-medium text-dim">
-			<HistoryBold class="size-3.5" />
-			{t('history.referralBalance')}
-		</span>
-		<span class="mt-1 block font-display text-[18px] font-bold text-white">
-			{formatNumber(referralBalance)} ₽
-		</span>
-		<span class="mt-1 flex items-center gap-1 text-[10px] font-semibold text-dim">
-			{t('nav.history')}
-			<AltArrowRightBold class="size-3" />
-		</span>
-	</a>
-</div>
+<a
+	href={resolve('/topup')}
+	class="tap mt-4 flex items-center justify-between rounded-[20px] border border-line bg-panel px-4 py-3.5"
+>
+	<span class="flex items-center gap-2.5">
+		<Wallet2Bold class="size-[18px] text-lime" />
+		<span class="text-[12px] font-medium text-dim">{t('wallet.topup')}</span>
+	</span>
+	<AltArrowRightBold class="size-4 text-lime" />
+</a>
 
 <!-- длительность: по умолчанию открывается 12 месяцев -->
 <div class="animate-rise mt-5" style:animation-delay="40ms">

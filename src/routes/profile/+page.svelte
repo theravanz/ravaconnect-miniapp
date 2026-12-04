@@ -8,13 +8,12 @@
 	import GlobeBold from '@solar-icons/svelte/bold/globe';
 	import MoonFogBold from '@solar-icons/svelte/bold/moon-fog';
 	import SettingsMinimalisticBold from '@solar-icons/svelte/bold/settings-minimalistic';
-	import Wallet2Bold from '@solar-icons/svelte/bold/wallet-2';
 	import ProfileExtras from '$lib/components/ProfileExtras.svelte';
 	import ServerMapCard from '$lib/components/ServerMapCard.svelte';
 	import { showToast, toggleMenu, ui } from '$lib/stores/app.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import { getIdentity, haptic } from '$lib/telegram';
-	import { formatFullDate, formatNumber } from '$lib/utils/format';
+	import { formatFullDate } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
 	import type { PageProps } from './$types';
 
@@ -161,27 +160,6 @@
 {/if}
 
 <div class="mt-5 space-y-4">
-	<a
-		href={resolve('/topup')}
-		class="tap flex items-center justify-between rounded-[22px] border border-line bg-panel p-4"
-	>
-		<span class="flex items-center gap-3">
-			<span class="flex size-10 items-center justify-center rounded-2xl bg-lime/10 text-lime">
-				<Wallet2Bold class="size-[20px]" />
-			</span>
-			<span>
-				<span class="block text-[11px] text-dim">{t('wallet.balance')}</span>
-				<span class="mt-0.5 block font-display text-[20px] font-bold text-white">
-					{formatNumber(session.payload?.user.walletBalance ?? 0)} ₽
-				</span>
-			</span>
-		</span>
-		<span class="flex items-center gap-1 text-[12px] font-semibold text-lime">
-			{t('wallet.topup')}
-			<AltArrowRightBold class="size-4" />
-		</span>
-	</a>
-
 	<ServerMapCard {...data.serverMap} />
 	<ProfileExtras />
 
