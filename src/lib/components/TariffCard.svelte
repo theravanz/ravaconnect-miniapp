@@ -108,7 +108,7 @@
 			<div class="flex items-start justify-between gap-2">
 				<div class="flex min-w-0 flex-1 flex-col">
 					<div class="flex flex-wrap items-center gap-1.5">
-						<h3 class="font-display text-[16px] font-bold tracking-[0.06em] text-fog uppercase sm:text-[18px]">
+						<h3 class="inline-flex items-center rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-0.5 font-display text-[11px] font-bold tracking-[0.12em] text-fog uppercase sm:text-[12px]">
 							{plan.id}
 						</h3>
 						{#if isCurrent}
@@ -124,9 +124,10 @@
 					<div class="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
 						<div class="flex items-baseline gap-1">
 							{#if custom}<span class="text-[12px] font-bold text-dim">{t('tariffs.customFrom')}</span>{/if}
-							<span class="font-display text-[24px] leading-none font-bold tracking-tight text-lime whitespace-nowrap sm:text-[28px] md:text-[32px]">
+							<span class="font-display text-[32px] leading-none font-bold tracking-tight text-white whitespace-nowrap sm:text-[36px] md:text-[40px]">
 								{plan.monthly} ₽
 							</span>
+
 						</div>
 						<span class="text-[11px] font-medium text-dim whitespace-nowrap sm:text-[12px]">{t('tariffs.monthly')}</span>
 					</div>
@@ -169,11 +170,12 @@
 					<div class="flex items-baseline gap-1.5">
 						{#if custom}<span class="pb-[0.1em] text-[13px] font-bold text-dim sm:text-[14px]">{t('tariffs.customUpTo')}</span>{/if}
 						<span
-							class="gb-number font-display font-bold tracking-tight leading-none whitespace-nowrap"
-							style="font-size: {gbDisplay === '∞' ? '56px' : '38px'}; --sm-size: {gbDisplay === '∞' ? '64px' : '42px'}"
+							class="gb-number font-bold leading-[0.8] whitespace-nowrap {gbDisplay === '∞' ? 'font-sans tracking-normal' : 'font-display tracking-tight'}"
+							style="font-size: {gbDisplay === '∞' ? '76px' : '38px'}; --sm-size: {gbDisplay === '∞' ? '88px' : '42px'}"
 						>
 							{gbDisplay}
 						</span>
+
 					</div>
 					<span class="mt-1 text-[11px] text-dim sm:text-[12px]">{t('tariffs.trafficMonthly')}</span>
 				</div>
@@ -275,16 +277,11 @@
 
 <style>
 	.gb-number {
-		background: linear-gradient(180deg, #ffffff 0%, #e4fbcf 38%, #9fe870 100%);
-		-webkit-background-clip: text;
-		background-clip: text;
-		color: transparent;
+		color: #ffffff;
 	}
 
 	:global(html[data-theme='light']) .gb-number {
-		background: linear-gradient(180deg, #1b3821 0%, #356b35 48%, #244f2b 100%);
-		-webkit-background-clip: text;
-		background-clip: text;
+		color: #111812;
 	}
 
 	@media (min-width: 640px) {
@@ -292,6 +289,7 @@
 			font-size: var(--sm-size) !important;
 		}
 	}
+
 
 	.providers-stack .provider-icon {
 		margin-right: -14px;
