@@ -64,10 +64,10 @@
 	const lteDisplay = $derived(`${lteNumber} ${dataUnit}`);
 
 	const providers = [
-		{ name: 'Билайн', letter: 'Б', class: 'bg-[#ffd60a] text-black' },
-		{ name: 'Т2', letter: 'T2', class: 'bg-white text-black' },
-		{ name: 'МегаФон', letter: 'М', class: 'bg-[#00b95c] text-white' },
-		{ name: 'МТС', letter: 'М', class: 'bg-[#e30611] text-white' },
+		{ name: 'Билайн', icon: '/lte/bee.svg' },
+		{ name: 'Т2', icon: '/lte/t2.svg' },
+		{ name: 'МегаФон', icon: '/lte/mg.svg' },
+		{ name: 'МТС', icon: '/lte/mts.svg' },
 	] as const;
 
 	function activate(): void {
@@ -226,9 +226,14 @@
 					<div class="providers-stack flex items-center">
 						{#each providers as provider (provider.name)}
 							<span
-								class="provider-icon flex size-[30px] items-center justify-center rounded-full text-[10px] font-bold ring-2 ring-[#11140e] transition-all duration-300 sm:size-[38px] sm:text-[12px] {provider.class}"
+								class="provider-icon flex size-[30px] items-center justify-center overflow-hidden rounded-full ring-2 ring-[#11140e] transition-all duration-300 sm:size-[38px]"
 							>
-								{provider.letter}
+								<img
+									src={provider.icon}
+									alt={provider.name}
+									loading="lazy"
+									class="size-full object-cover"
+								/>
 							</span>
 						{/each}
 					</div>
