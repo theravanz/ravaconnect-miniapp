@@ -64,10 +64,10 @@
 	const lteDisplay = $derived(`${lteNumber} ${dataUnit}`);
 
 	const providers = [
-		{ name: 'Билайн', icon: '/lte/bee.svg' },
-		{ name: 'Т2', icon: '/lte/t2.svg' },
-		{ name: 'МегаФон', icon: '/lte/mg.svg' },
-		{ name: 'МТС', icon: '/lte/mts.svg' },
+		{ name: 'Билайн', icon: '/lte/bee.webp' },
+		{ name: 'Т2', icon: '/lte/t2.webp' },
+		{ name: 'МегаФон', icon: '/lte/mg.webp' },
+		{ name: 'МТС', icon: '/lte/mts.webp' },
 	] as const;
 
 	function activate(): void {
