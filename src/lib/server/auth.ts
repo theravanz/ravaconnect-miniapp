@@ -13,8 +13,26 @@ export function authenticate(request: Request): ParsedInitData {
 			? header.slice(7).trim()
 			: '';
 
-	const botToken = process.env.BOT_TOKEN ?? '';
-	return parseInitData(raw, botToken);
+	const tokens = [
+		process.env.BOT_TOKEN ?? '',
+		...(process.env.MIRROR_BOT_TOKENS ?? '').split(','),
+	]
+		.map((t) => t.trim())
+		.filter(Boolean);
+
+	if (tokens.length === 0) {
+		throw new InitDataError('BOT_TOKEN не настроен на сервере мини-приложения');
+	}
+
+	let lastError: unknown;
+	for (const token of tokens) {
+		try {
+			return parseInitData(raw, token);
+		} catch (err) {
+			lastError = err;
+		}
+	}
+	throw lastError ?? new InitDataError('Подпись initData недействительна');
 }
 
 export function authError(error: unknown) {
