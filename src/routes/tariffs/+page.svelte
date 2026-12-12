@@ -198,10 +198,6 @@
 				isCurrent={plan.id === currentPlan}
 				selected={selected === plan.id}
 				onselect={() => select(plan.id)}
-				onoperators={() => {
-					haptic('light');
-					ui.operatorsOpen = true;
-				}}
 			/>
 		</div>
 	{/each}
@@ -214,10 +210,6 @@
 			onbuy={() => {
 				haptic('medium');
 				ui.customSheetOpen = true;
-			}}
-			onoperators={() => {
-				haptic('light');
-				ui.operatorsOpen = true;
 			}}
 		/>
 	</div>

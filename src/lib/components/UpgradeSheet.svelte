@@ -55,8 +55,11 @@
 
 	let step = $state<1 | 2>(1);
 	let promoCode = $state('');
+	let email = $state('');
 	let payMethod = $state<PayMethod>('card');
 	let paying = $state(false);
+
+	const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
 
 	// Безопасное получение данных плана из актуального каталога бота
 	const plan = $derived.by(() => {
@@ -119,6 +122,13 @@
 				return;
 			}
 
+			const cleanEmail = email.trim();
+			if (!EMAIL_RE.test(cleanEmail)) {
+				haptic('error');
+				showToast(t('topup.emailInvalid'), 'info');
+				return;
+			}
+
 			const result = await purchase({
 				planId,
 				months,
@@ -126,6 +136,7 @@
 				trafficIdx,
 				lteIdx,
 				paymentMethod: payMethod,
+				email: cleanEmail,
 				promo: promoCode.trim() || undefined,
 			});
 			haptic('success');
@@ -282,6 +293,22 @@
 								<p class="text-[12px] text-white/45">{t('upgrade.payable')}: {formatNumber(total)} ₽</p>
 							</div>
 						</div>
+
+						{#if payMethod !== 'wallet'}
+							<label class="mt-5 block text-[12px] font-medium text-white/50" for="plan-email">
+								{t('topup.email')}
+							</label>
+							<input
+								id="plan-email"
+								bind:value={email}
+								type="email"
+								inputmode="email"
+								autocomplete="email"
+								class="mt-2 h-12 w-full rounded-2xl border border-white/10 bg-white/[0.04] px-4 text-[14px] text-white outline-none placeholder:text-white/25 focus:border-lime/50"
+								placeholder={t('topup.enterEmail')}
+							/>
+							<p class="mt-1.5 text-[10px] text-white/30">{t('topup.emailHint')}</p>
+						{/if}
 
 						<label class="mt-5 block text-[12px] font-medium text-white/50" for="plan-promo">
 							{t('topup.promo')}

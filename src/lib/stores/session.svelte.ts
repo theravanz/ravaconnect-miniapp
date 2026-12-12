@@ -112,6 +112,8 @@ export interface PurchaseRequest {
 	trafficIdx?: number;
 	lteIdx?: number;
 	paymentMethod: 'card' | 'sbp' | 'crypto';
+	/** Email для чека — обязателен при оплате через Platega. */
+	email?: string;
 	/** Промокод, если пользователь его ввёл. */
 	promo?: string;
 }
@@ -142,12 +144,13 @@ export async function purchase(
 export async function topupWallet(
 	amount: number,
 	paymentMethod: 'card' | 'sbp' | 'crypto',
+	email: string,
 ): Promise<{ paymentUrl: string; orderId: string; amount: number }> {
 	if (!isTelegram()) throw new Error('Пополнение доступно только внутри Telegram');
 	const res = await fetch('/api/wallet/topup', {
 		method: 'POST',
 		headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-		body: JSON.stringify({ amount, paymentMethod }),
+		body: JSON.stringify({ amount, paymentMethod, email }),
 	});
 	const data = (await res.json().catch(() => ({}))) as
 		{ paymentUrl: string; orderId: string; amount: number } | { error?: string };

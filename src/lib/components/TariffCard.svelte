@@ -6,7 +6,6 @@
 	import SignalHighBold from '@solar-icons/svelte/bold/signal-high';
 	import DevicesBold from '@solar-icons/svelte/bold/devices';
 	import ServerSquareBold from '@solar-icons/svelte/bold/server-square';
-	import AddBold from '@solar-icons/svelte/bold/add';
 	import CheckCircleBold from '@solar-icons/svelte/bold/check-circle';
 	import { pluralRu } from '$lib/utils/format';
 	import { ui } from '$lib/stores/app.svelte';
@@ -23,7 +22,6 @@
 		custom = false,
 		onselect,
 		onbuy,
-		onoperators,
 	}: {
 		plan: PlanInfo;
 		months: DurationMonths;
@@ -33,7 +31,6 @@
 		onselect?: () => void;
 		/** Только для CUSTOM: открыть конструктор. */
 		onbuy?: () => void;
-		onoperators?: () => void;
 	} = $props();
 
 	const pricing = $derived(
@@ -62,13 +59,6 @@
 	const hasLte = $derived(custom || plan.lteGb != null);
 	const lteNumber = $derived(custom ? '200' : plan.lteGb == null ? '' : String(plan.lteGb));
 	const lteDisplay = $derived(`${lteNumber} ${dataUnit}`);
-
-	const providers = [
-		{ name: 'Билайн', icon: '/lte/bee.webp' },
-		{ name: 'Т2', icon: '/lte/t2.webp' },
-		{ name: 'МегаФон', icon: '/lte/mg.webp' },
-		{ name: 'МТС', icon: '/lte/mts.webp' },
-	] as const;
 
 	function activate(): void {
 		if (custom) {
@@ -227,31 +217,9 @@
 				</div>
 
 				<div class="flex items-center gap-2 sm:gap-3">
-					<div class="providers-stack flex items-center">
-						{#each providers as provider (provider.name)}
-							<span
-								class="provider-icon flex size-[30px] items-center justify-center overflow-hidden rounded-full ring-2 ring-[#11140e] transition-all duration-300 sm:size-[38px]"
-							>
-								<img
-									src={provider.icon}
-									alt={provider.name}
-									loading="lazy"
-									class="size-full object-cover"
-								/>
-							</span>
-						{/each}
-					</div>
-
-					<button
-						type="button"
-						class="tap-sm z-10 flex size-[28px] items-center justify-center rounded-full bg-white/[0.08] text-lime ring-1 ring-white/10 sm:size-[36px]"
-						onclick={(e) => {
-							e.stopPropagation();
-							onoperators?.();
-						}}
-					>
-						<AddBold class="size-[14px] sm:size-[18px]" />
-					</button>
+					<span class="flex size-[30px] items-center justify-center rounded-full bg-lime/10 text-lime sm:size-[36px]">
+						<SignalHighBold class="size-[15px] sm:size-[18px]" />
+					</span>
 				</div>
 			</div>
 		{:else}
@@ -291,28 +259,4 @@
 	}
 
 
-	.providers-stack .provider-icon {
-		margin-right: -14px;
-		position: relative;
-		cursor: pointer;
-		user-select: none;
-	}
-
-	@media (min-width: 640px) {
-		.providers-stack .provider-icon {
-			margin-right: -18px;
-		}
-	}
-
-	.provider-icon:hover,
-	.provider-icon:active {
-		z-index: 50;
-		transform: scale(1.4) translateY(-3px);
-		margin-right: 6px;
-		margin-left: 12px;
-	}
-
-	.provider-icon:hover + .provider-icon {
-		margin-left: 10px;
-	}
 </style>

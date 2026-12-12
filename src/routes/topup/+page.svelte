@@ -49,12 +49,16 @@
 	let step = $state<Step>(1);
 	let amountText = $state('300');
 	let method = $state<Method>('card');
+	let email = $state('');
 	let paying = $state(false);
+
+	const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
+	const MAX_TOPUP = 10_000;
 	let checking = $state(false);
 	let paid = $state(false);
 	let pending = $state<PendingTopup | null>(null);
 
-	const amount = $derived(Math.min(99_999, Math.max(0, Math.round(Number(amountText) || 0))));
+	const amount = $derived(Math.min(MAX_TOPUP, Math.max(0, Math.round(Number(amountText) || 0))));
 	const balance = $derived(session.payload?.user.walletBalance ?? 0);
 
 	function updateAmount(event: Event): void {
@@ -63,7 +67,7 @@
 
 	function normalizeAmount(): void {
 		const parsed = Number(amountText);
-		amountText = String(Math.min(99_999, Math.max(100, Number.isFinite(parsed) ? parsed : 300)));
+		amountText = String(Math.min(MAX_TOPUP, Math.max(100, Number.isFinite(parsed) ? parsed : 300)));
 	}
 
 	function pickPreset(value: number): void {
@@ -112,9 +116,16 @@
 			return;
 		}
 
+		const cleanEmail = email.trim();
+		if (!EMAIL_RE.test(cleanEmail)) {
+			haptic('error');
+			showToast(t('topup.emailInvalid'), 'info');
+			return;
+		}
+
 		paying = true;
 		try {
-			const result = await topupWallet(amount, method);
+			const result = await topupWallet(amount, method, cleanEmail);
 			const saved: PendingTopup = {
 				orderId: result.orderId,
 				amount: result.amount,
@@ -268,6 +279,20 @@
 			<span class="text-[12px] text-dim">{t('topup.toPay')}</span>
 			<span class="font-display text-[20px] font-bold text-lime">{formatNumber(amount)} ₽</span>
 		</div>
+
+		<label class="mt-6 block text-[13px] font-medium text-dim" for="topup-email">
+			{t('topup.email')}
+		</label>
+		<input
+			id="topup-email"
+			bind:value={email}
+			type="email"
+			inputmode="email"
+			autocomplete="email"
+			class="mt-2 h-12 w-full rounded-2xl border border-white/10 bg-white/[0.04] px-4 text-[14px] text-white outline-none placeholder:text-white/25 focus:border-lime/50"
+			placeholder={t('topup.enterEmail')}
+		/>
+		<p class="mt-1.5 text-[10px] text-faint">{t('topup.emailHint')}</p>
 
 		<p class="mt-6 mb-3 text-[13px] font-medium text-dim">{t('topup.paymentMethod')}</p>
 		<div class="space-y-2.5">

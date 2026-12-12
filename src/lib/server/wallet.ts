@@ -22,15 +22,17 @@ import {
 } from './botdb';
 import {
 	appBaseUrl,
+	MAX_TRANSACTION_RUB,
 	PurchaseError,
 	resolveOrder,
+	validateEmail,
 	type PurchaseInput,
 } from './payments';
 import { createPlategaPayment, PlategaError, type PaymentMethod } from './platega';
 import { provisionPanelUser } from './panel';
 
 const MIN_TOPUP = 100;
-const MAX_TOPUP = 99_999;
+const MAX_TOPUP = MAX_TRANSACTION_RUB;
 
 const PLAN_DAYS: Record<string, number> = {
 	'1m': 30,
@@ -51,6 +53,7 @@ export async function createWalletTopup(
 	username: string | null,
 	amountRaw: unknown,
 	paymentMethod: PaymentMethod,
+	emailRaw?: unknown,
 ): Promise<WalletTopupResult> {
 	if (!botDbEnabled()) {
 		throw new Error('BOT_DATABASE_URL не настроен на сервере мини-приложения');
@@ -60,6 +63,8 @@ export async function createWalletTopup(
 	if (!Number.isFinite(amount) || amount < MIN_TOPUP || amount > MAX_TOPUP) {
 		throw new PurchaseError(`Сумма пополнения — от ${MIN_TOPUP} до ${MAX_TOPUP} ₽`);
 	}
+
+	const email = validateEmail(emailRaw);
 
 	await ensureBotUser(tgId, username);
 	const { id, orderId } = await createTopupPayment({ tgId, amount, paymentMethod });
@@ -71,12 +76,12 @@ export async function createWalletTopup(
 			orderId,
 			amount,
 			planKey: 'wallet',
-			description: 'Пополнение кошелька RavaVPN',
+			description: 'Пополнение кошелька RAVACONNECT',
 			paymentMethod,
 			returnUrl: `${base}/topup?payment=success&order=${orderId}&type=topup`,
 			failedUrl: `${base}/topup?payment=failed&order=${orderId}&type=topup`,
 			userId: tgId,
-			userEmail: `${tgId}@telegram.org`,
+			userEmail: email,
 			userName: username ? `@${username}` : undefined,
 		});
 		await markPaymentCreated(id, result.paymentId || null);

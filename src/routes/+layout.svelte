@@ -9,8 +9,7 @@
 	import BottomBar from '$lib/components/BottomBar.svelte';
 	import MenuOverlay from '$lib/components/MenuOverlay.svelte';
 	import CustomSheet from '$lib/components/CustomSheet.svelte';
-	import OperatorsInfo from '$lib/components/OperatorsInfo.svelte';
-	import UpgradeSheet from '$lib/components/UpgradeSheet.svelte';
+		import UpgradeSheet from '$lib/components/UpgradeSheet.svelte';
 	import TrafficDetailSheet from '$lib/components/TrafficDetailSheet.svelte';
 	import NotificationsSheet from '$lib/components/NotificationsSheet.svelte';
 	import PixelBackground from '$lib/components/PixelBackground.svelte';
@@ -111,7 +110,6 @@
 		closeMenu();
 		ui.sheetOpen = false;
 		ui.customSheetOpen = false;
-		ui.operatorsOpen = false;
 		ui.purchaseSheet = null;
 		ui.trafficSheet = null;
 		ui.notificationsOpen = false;
@@ -181,7 +179,6 @@
 			lteIdx={purchase.lteIdx}
 		/>
 	{/if}
-	<OperatorsInfo bind:open={ui.operatorsOpen} />
 	<TrafficDetailSheet />
 	<NotificationsSheet />
 

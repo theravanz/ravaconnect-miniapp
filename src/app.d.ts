@@ -42,3 +42,8 @@ declare global {
                 Telegram?: { WebApp?: TelegramWebApp };
         }
 }
+
+declare module '*.md?raw' {
+	const content: string;
+	export default content;
+}

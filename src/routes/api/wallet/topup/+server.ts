@@ -18,6 +18,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	const body = (await request.json().catch(() => null)) as {
 		amount?: number;
 		paymentMethod?: string;
+		email?: string;
 	} | null;
 	if (!body) return json({ error: 'Пустой запрос' }, { status: 400 });
 
@@ -31,6 +32,7 @@ export const POST: RequestHandler = async ({ request }) => {
 			init.user.username ?? null,
 			body.amount,
 			paymentMethod,
+			body.email,
 		);
 		return json(result, { headers: { 'cache-control': 'no-store' } });
 	} catch (error) {

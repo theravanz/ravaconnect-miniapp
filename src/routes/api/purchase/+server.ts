@@ -27,6 +27,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	const paymentMethod = METHODS.includes(body.paymentMethod as (typeof METHODS)[number])
 		? (body.paymentMethod as (typeof METHODS)[number])
 		: 'sbp';
+	const email = typeof body.email === 'string' ? body.email.trim() : '';
 
 	if (!planId) return json({ error: 'Неизвестный тариф' }, { status: 400 });
 	if (!months) return json({ error: 'Неизвестная длительность' }, { status: 400 });
@@ -39,6 +40,7 @@ export const POST: RequestHandler = async ({ request }) => {
 			trafficIdx: Number(body.trafficIdx) || 0,
 			lteIdx: Number(body.lteIdx) || 0,
 			paymentMethod,
+			email,
 			promo: typeof body.promo === 'string' && body.promo.trim() ? body.promo.trim() : undefined,
 		});
 		return json(result, { headers: { 'cache-control': 'no-store' } });

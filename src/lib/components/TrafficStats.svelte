@@ -1,5 +1,5 @@
 <script lang="ts">
-	import SimCardBold from '@solar-icons/svelte/bold/sim-card';
+	import SignalBold from '@solar-icons/svelte/bold/signal';
 	import PlanetBold from '@solar-icons/svelte/bold/planet';
 	import { ui } from '$lib/stores/app.svelte';
 	import { t } from '$lib/i18n';
@@ -27,7 +27,7 @@
 	}
 </script>
 
-{#snippet tile(part: TrafficPart, title: string, Icon: typeof SimCardBold, type: 'mobile' | 'base')}
+{#snippet tile(part: TrafficPart, title: string, Icon: typeof SignalBold, type: 'mobile' | 'base')}
 	{@const totalLimit = limit(part)}
 	<button
 		type="button"
@@ -61,6 +61,6 @@
 {/snippet}
 
 <section class="grid grid-cols-2 gap-3" aria-label={t('traffic.usage')}>
-	{@render tile(mobile, t('traffic.mobile'), SimCardBold, 'mobile')}
+	{@render tile(mobile, t('traffic.mobile'), SignalBold, 'mobile')}
 	{@render tile(base, t('traffic.base'), PlanetBold, 'base')}
 </section>

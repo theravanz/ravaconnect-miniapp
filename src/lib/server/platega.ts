@@ -87,7 +87,7 @@ export async function createPlategaPayment(
 	const config = getPlategaConfig();
 	if (!config.configured) {
 		throw new PlategaError(
-			'Platega не настроена: задайте PLATEGA_MERCHANT_ID и PLATEGA_SECRET_KEY',
+			'Оплата временно недоступна. Попробуйте позже.',
 		);
 	}
 
@@ -97,7 +97,7 @@ export async function createPlategaPayment(
 			amount: Math.round(input.amount * 100) / 100,
 			currency: 'RUB',
 		},
-		description: input.description ?? `Подписка RavaVPN · ${input.planKey}`,
+		description: input.description ?? `Подписка RAVACONNECT · ${input.planKey}`,
 		return: input.returnUrl,
 		failedUrl: input.failedUrl,
 		payload: input.orderId,

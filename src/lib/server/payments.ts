@@ -40,6 +40,20 @@ const PLAN_BY_MONTHS: Record<DurationMonths, string> = {
 /** Ошибка, которую можно показать пользователю как есть. */
 export class PurchaseError extends Error {}
 
+/** Максимальная сумма одной транзакции у Platega. */
+export const MAX_TRANSACTION_RUB = 10_000;
+
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
+
+/** Проверяет email, который уйдёт платёжному провайдеру для чека. */
+export function validateEmail(raw: unknown): string {
+	const email = typeof raw === 'string' ? raw.trim() : '';
+	if (!EMAIL_RE.test(email)) {
+		throw new PurchaseError('Укажите действующий email для чека');
+	}
+	return email;
+}
+
 export interface PurchaseInput {
 	planId: PlanId;
 	months: DurationMonths;
@@ -47,6 +61,8 @@ export interface PurchaseInput {
 	trafficIdx?: number;
 	lteIdx?: number;
 	paymentMethod: PaymentMethod;
+	/** Email для чека — обязателен при оплате через Platega. */
+	email?: string;
 	/** Промокод, если пользователь его ввёл. */
 	promo?: string;
 }
@@ -162,6 +178,11 @@ export async function resolveOrder(input: PurchaseInput, tgId: string): Promise<
 	if (!Number.isFinite(amount) || amount <= 0) {
 		throw new PurchaseError('Промокод делает сумму некорректной');
 	}
+	if (amount > MAX_TRANSACTION_RUB) {
+		throw new PurchaseError(
+			`Сумма заказа больше ${MAX_TRANSACTION_RUB.toLocaleString('ru-RU')} ₽ — уменьшите срок или параметры тарифа`,
+		);
+	}
 
 	// Безлимитный промокод перекрывает лимиты трафика на купленный период.
 	const unlimited = promo?.kind === 'unlimited';
@@ -189,6 +210,8 @@ export async function createPurchase(
 	if (!botDbEnabled()) {
 		throw new Error('BOT_DATABASE_URL не настроен на сервере мини-приложения');
 	}
+
+	const email = validateEmail(input.email);
 
 	// Цены, скидки и промокод считает общая функция.
 	const { resolved, amount, promo, trafficGb, lteGb, unlimited } = await resolveOrder(
@@ -232,7 +255,7 @@ export async function createPurchase(
 			returnUrl: `${base}/?payment=success&order=${orderId}`,
 			failedUrl: `${base}/?payment=failed&order=${orderId}`,
 			userId: tgId,
-			userEmail: `${tgId}@telegram.org`,
+			userEmail: email,
 			userName: username ? `@${username}` : undefined,
 		});
 		await markPaymentCreated(id, result.paymentId || null);

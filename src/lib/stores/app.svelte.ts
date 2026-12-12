@@ -55,8 +55,6 @@ export const ui = $state({
 	sheetOpen: false,
 	/** Шторка конструктора CUSTOM монтируется в layout вне «глубинного» шелла. */
 	customSheetOpen: false,
-	/** Модал «все операторы LTE» — тоже вне шелла. */
-	operatorsOpen: false,
 	/** Контекст единственной глобальной шторки покупки/апгрейда. */
 	purchaseSheet: null as PurchaseSheetState | null,
 	trafficSheet: null as TrafficDetail | null,
