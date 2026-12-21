@@ -105,14 +105,40 @@ export async function refreshHistory(): Promise<PaymentItem[] | null> {
 	}
 }
 
+export type PaymentProviderId = 'platega' | 'rollypay';
+
+export interface PaymentProviderInfo {
+	id: PaymentProviderId;
+	title: string;
+	enabled: boolean;
+	methods: string[];
+	requiresEmail: boolean;
+}
+
+/** Список платёжных шлюзов и способов из GET /api/payments/methods. */
+export async function fetchPaymentProviders(): Promise<PaymentProviderInfo[]> {
+	try {
+		const res = await fetch('/api/payments/methods', { cache: 'no-store' });
+		const data = (await res.json().catch(() => ({}))) as {
+			providers?: PaymentProviderInfo[];
+		};
+		if (!res.ok) return [];
+		return Array.isArray(data.providers) ? data.providers : [];
+	} catch {
+		return [];
+	}
+}
+
 export interface PurchaseRequest {
 	planId: PlanId;
 	months: DurationMonths;
 	devices?: number;
 	trafficIdx?: number;
 	lteIdx?: number;
-	paymentMethod: 'card' | 'sbp' | 'crypto';
-	/** Email для чека — обязателен при оплате через Platega. */
+	paymentMethod: string;
+	/** Платёжный шлюз: platega | rollypay. */
+	provider?: string;
+	/** Email для чека — обязателен при оплате через платёжный шлюз. */
 	email?: string;
 	/** Промокод, если пользователь его ввёл. */
 	promo?: string;
@@ -143,14 +169,15 @@ export async function purchase(
 /** Создаёт платёж на пополнение кошелька. */
 export async function topupWallet(
 	amount: number,
-	paymentMethod: 'card' | 'sbp' | 'crypto',
+	paymentMethod: string,
 	email: string,
+	provider?: string,
 ): Promise<{ paymentUrl: string; orderId: string; amount: number }> {
 	if (!isTelegram()) throw new Error('Пополнение доступно только внутри Telegram');
 	const res = await fetch('/api/wallet/topup', {
 		method: 'POST',
 		headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-		body: JSON.stringify({ amount, paymentMethod, email }),
+		body: JSON.stringify({ amount, paymentMethod, email, provider }),
 	});
 	const data = (await res.json().catch(() => ({}))) as
 		{ paymentUrl: string; orderId: string; amount: number } | { error?: string };

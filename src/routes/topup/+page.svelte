@@ -17,40 +17,45 @@
 	import { showToast } from '$lib/stores/app.svelte';
 	import {
 		checkOrder,
+		fetchPaymentProviders,
 		refreshHistory,
 		refreshSession,
 		session,
 		topupWallet,
 		watchOrder,
+		type PaymentProviderInfo,
 	} from '$lib/stores/session.svelte';
 	import { haptic, openExternal } from '$lib/telegram';
 	import { t } from '$lib/i18n';
 	import { formatNumber } from '$lib/utils/format';
 
 	type Step = 1 | 2 | 3;
-	type Method = 'card' | 'sbp' | 'crypto';
 
 	interface PendingTopup {
 		orderId: string;
 		amount: number;
 		paymentUrl: string;
-		method: Method;
+		method: string;
+		provider?: string;
 		createdAt: number;
 	}
 
 	const PENDING_KEY = 'rava-topup-pending';
 	const presets = [100, 300, 500, 1000, 2000, 5000];
-	const methods: { id: Method; title: string; subtitleKey: string }[] = [
-		{ id: 'card', title: 'PLATEGA', subtitleKey: 'topup.card' },
-		{ id: 'sbp', title: 'PLATEGA', subtitleKey: 'topup.sbp' },
-		{ id: 'crypto', title: 'PLATEGA', subtitleKey: 'topup.crypto' },
-	];
 
 	let step = $state<Step>(1);
 	let amountText = $state('300');
-	let method = $state<Method>('card');
+	let method = $state<string>('card');
 	let email = $state('');
 	let paying = $state(false);
+	let providers = $state<PaymentProviderInfo[]>([]);
+	let providerId = $state('');
+
+	const activeProviders = $derived(providers.filter((p) => p.enabled && p.methods.length > 0));
+	const currentProvider = $derived(
+		activeProviders.find((p) => p.id === providerId) ?? activeProviders[0] ?? null,
+	);
+	const availableMethods = $derived(currentProvider?.methods ?? []);
 
 	const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
 	const MAX_TOPUP = 10_000;
@@ -91,7 +96,27 @@
 		void refreshHistory();
 	}
 
+	async function loadProviders(): Promise<void> {
+		const list = await fetchPaymentProviders();
+		providers = list;
+		const active = list.filter((p) => p.enabled && p.methods.length > 0);
+		if (!active.length) return;
+		if (!active.some((p) => p.id === providerId)) providerId = active[0].id;
+		const current = active.find((p) => p.id === providerId) ?? active[0];
+		if (!current.methods.includes(method)) method = current.methods[0] ?? 'sbp';
+	}
+
+	function pickProvider(id: string): void {
+		haptic('light');
+		providerId = id;
+		const provider = activeProviders.find((p) => p.id === id);
+		if (provider && !provider.methods.includes(method)) {
+			method = provider.methods[0] ?? 'sbp';
+		}
+	}
+
 	onMount(() => {
+		void loadProviders();
 		try {
 			const raw = window.sessionStorage.getItem(PENDING_KEY);
 			if (!raw) return;
@@ -123,14 +148,25 @@
 			return;
 		}
 
+		const provider = currentProvider;
+		if (!provider) {
+			haptic('error');
+			showToast(t('purchase.error'), 'info');
+			return;
+		}
+
 		paying = true;
 		try {
-			const result = await topupWallet(amount, method, cleanEmail);
+			const chosenMethod = provider.methods.includes(method)
+				? method
+				: (provider.methods[0] ?? 'sbp');
+			const result = await topupWallet(amount, chosenMethod, cleanEmail, provider.id);
 			const saved: PendingTopup = {
 				orderId: result.orderId,
 				amount: result.amount,
 				paymentUrl: result.paymentUrl,
-				method,
+				method: chosenMethod,
+				provider: provider.title,
 				createdAt: Date.now(),
 			};
 			pending = saved;
@@ -182,7 +218,8 @@
 		paid = false;
 		step = 1;
 		amountText = '300';
-		method = 'card';
+		const current = currentProvider;
+		method = current?.methods[0] ?? 'card';
 	}
 </script>
 
@@ -294,37 +331,74 @@
 		/>
 		<p class="mt-1.5 text-[10px] text-faint">{t('topup.emailHint')}</p>
 
-		<p class="mt-6 mb-3 text-[13px] font-medium text-dim">{t('topup.paymentMethod')}</p>
-		<div class="space-y-2.5">
-			{#each methods as item (item.id)}
-				<button
-					type="button"
-					class="tap flex w-full items-center justify-between rounded-2xl border px-4 py-3.5 text-left transition-colors {method ===
-					item.id
-						? 'border-lime/60 bg-lime/10'
-						: 'border-white/[0.08] bg-white/[0.03]'}"
-					aria-pressed={method === item.id}
-					onclick={() => {
-						haptic('light');
-						method = item.id;
-					}}
-				>
-					<span>
-						<span class="block text-[13px] font-bold text-white">{item.title}</span>
-						<span class="mt-0.5 block text-[11px] text-dim">{t(item.subtitleKey)}</span>
-					</span>
-					<span
-						class="flex size-5 items-center justify-center rounded-full border {method === item.id
-							? 'border-lime bg-lime text-night'
-							: 'border-white/20'}"
+		{#if activeProviders.length === 0}
+			<p class="mt-6 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3 text-[12px] text-dim">
+				{t('topup.gatewayPending')}
+			</p>
+		{:else}
+			{#if activeProviders.length > 1}
+				<p class="mt-6 mb-3 text-[13px] font-medium text-dim">{t('topup.provider')}</p>
+				<div class="grid grid-cols-2 gap-2.5">
+					{#each activeProviders as provider (provider.id)}
+						<button
+							type="button"
+							class="tap flex items-center justify-between rounded-2xl border px-4 py-3 text-left transition-colors {providerId ===
+							provider.id
+								? 'border-lime/60 bg-lime/10'
+								: 'border-white/[0.08] bg-white/[0.03]'}"
+							aria-pressed={providerId === provider.id}
+							onclick={() => pickProvider(provider.id)}
+						>
+							<span class="text-[13px] font-bold text-white">{provider.title}</span>
+							<span
+								class="flex size-5 items-center justify-center rounded-full border {providerId ===
+								provider.id
+									? 'border-lime bg-lime text-night'
+									: 'border-white/20'}"
+							>
+								{#if providerId === provider.id}
+									<CheckCircleBold class="size-3.5" />
+								{/if}
+							</span>
+						</button>
+					{/each}
+				</div>
+			{/if}
+
+			<p class="mt-6 mb-3 text-[13px] font-medium text-dim">{t('topup.paymentMethod')}</p>
+			<div class="space-y-2.5">
+				{#each availableMethods as item (item)}
+					<button
+						type="button"
+						class="tap flex w-full items-center justify-between rounded-2xl border px-4 py-3.5 text-left transition-colors {method ===
+						item
+							? 'border-lime/60 bg-lime/10'
+							: 'border-white/[0.08] bg-white/[0.03]'}"
+						aria-pressed={method === item}
+						onclick={() => {
+							haptic('light');
+							method = item;
+						}}
 					>
-						{#if method === item.id}
-							<CheckCircleBold class="size-3.5" />
-						{/if}
-					</span>
-				</button>
-			{/each}
-		</div>
+						<span>
+							<span class="block text-[13px] font-bold text-white">
+								{currentProvider?.title ?? ''}
+							</span>
+							<span class="mt-0.5 block text-[11px] text-dim">{t('topup.' + item)}</span>
+						</span>
+						<span
+							class="flex size-5 items-center justify-center rounded-full border {method === item
+								? 'border-lime bg-lime text-night'
+								: 'border-white/20'}"
+						>
+							{#if method === item}
+								<CheckCircleBold class="size-3.5" />
+							{/if}
+						</span>
+					</button>
+				{/each}
+			</div>
+		{/if}
 
 		<div class="mt-7 flex gap-3">
 			<button
@@ -340,7 +414,7 @@
 			<button
 				type="button"
 				class="accent-btn tap flex-[1.5] rounded-full py-4 text-[14px] font-bold disabled:opacity-60"
-				disabled={paying}
+				disabled={paying || !currentProvider}
 				onclick={createTopup}
 			>
 				{paying ? t('purchase.creating') : t('topup.pay')}
@@ -384,10 +458,12 @@
 		<p class="mt-2 text-[12px] leading-relaxed text-dim">{t('wallet.pendingText')}</p>
 		{#if pending}
 			<p class="mt-4 text-[12px] text-dim">
-				{t('topup.amountResult', {
-					amount: formatNumber(pending.amount),
-					method: t('topup.' + pending.method),
-				})}
+									{t('topup.amountResult', {
+						amount: formatNumber(pending.amount),
+						method: pending.provider
+							? `${pending.provider} · ${t('topup.' + pending.method)}`
+							: t('topup.' + pending.method),
+					})}
 			</p>
 		{/if}
 

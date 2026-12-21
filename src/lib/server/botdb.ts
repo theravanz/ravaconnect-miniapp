@@ -189,6 +189,34 @@ export async function getLatestSubscription(tgId: string): Promise<BotSubscripti
 	}
 }
 
+/* ─────────────────── Флаги платёжных шлюзов ─────────────────── */
+
+export interface PaymentProviderFlags {
+	plategaEnabled: boolean;
+	rollypayEnabled: boolean;
+}
+
+/** Флаги шлюзов из таблицы settings базы бота. */
+export async function getPaymentProviderFlags(): Promise<PaymentProviderFlags> {
+	const defaults: PaymentProviderFlags = { plategaEnabled: true, rollypayEnabled: false };
+	if (!botDbEnabled()) return defaults;
+	try {
+		const rows = await query<{ platega_enabled: boolean | null; rollypay_enabled: boolean | null }>(
+			`select platega_enabled, rollypay_enabled from settings where id = 1 limit 1`,
+		);
+		const row = rows[0];
+		if (!row) return defaults;
+		return {
+			plategaEnabled: row.platega_enabled ?? true,
+			rollypayEnabled: row.rollypay_enabled ?? false,
+		};
+	} catch (error) {
+		if (isMissingTable(error) || isMissingColumn(error)) return defaults;
+		console.warn('[botdb] payment flags unavailable:', (error as Error).message);
+		return defaults;
+	}
+}
+
 /* ─────────────────────── Пробный период ─────────────────────── */
 
 export interface TrialSettings {

@@ -28,7 +28,13 @@ import {
 	reservePromo,
 	validatePromo,
 } from './botdb';
-import { createPlategaPayment, PlategaError, type PaymentMethod } from './platega';
+import {
+	createPayment as createProviderPayment,
+	getMaxTransactionRub,
+	resolveProvider,
+} from './payments/service';
+import { PaymentProviderError, type PaymentMethod } from './payments/types';
+export { PaymentProviderError };
 
 const PLAN_BY_MONTHS: Record<DurationMonths, string> = {
 	1: '1m',
@@ -60,8 +66,10 @@ export interface PurchaseInput {
 	devices?: number;
 	trafficIdx?: number;
 	lteIdx?: number;
-	paymentMethod: PaymentMethod;
-	/** Email для чека — обязателен при оплате через Platega. */
+	paymentMethod: PaymentMethod | string;
+	/** Платёжный шлюз: platega | rollypay. Без значения — первый активный. */
+	provider?: string;
+	/** Email для чека — обязателен при оплате через платёжный шлюз. */
 	email?: string;
 	/** Промокод, если пользователь его ввёл. */
 	promo?: string;
@@ -136,6 +144,7 @@ export interface CreatePurchaseResult {
 	paymentUrl: string;
 	orderId: string;
 	amount: number;
+	provider: string;
 }
 
 export interface ResolvedOrder {
@@ -178,9 +187,10 @@ export async function resolveOrder(input: PurchaseInput, tgId: string): Promise<
 	if (!Number.isFinite(amount) || amount <= 0) {
 		throw new PurchaseError('Промокод делает сумму некорректной');
 	}
-	if (amount > MAX_TRANSACTION_RUB) {
+	const maxAmount = getMaxTransactionRub();
+	if (amount > maxAmount) {
 		throw new PurchaseError(
-			`Сумма заказа больше ${MAX_TRANSACTION_RUB.toLocaleString('ru-RU')} ₽ — уменьшите срок или параметры тарифа`,
+			`Сумма заказа больше ${maxAmount.toLocaleString('ru-RU')} ₽ — уменьшите срок или параметры тарифа`,
 		);
 	}
 
@@ -213,6 +223,13 @@ export async function createPurchase(
 
 	const email = validateEmail(input.email);
 
+	// Шлюз проверяется до создания записи в payments.
+	const provider = await resolveProvider(input.provider);
+	const allowedMethods = provider.methods.length ? provider.methods : ['sbp'];
+	const paymentMethod = allowedMethods.includes(input.paymentMethod)
+		? input.paymentMethod
+		: allowedMethods[0];
+
 	// Цены, скидки и промокод считает общая функция.
 	const { resolved, amount, promo, trafficGb, lteGb, unlimited } = await resolveOrder(
 		input,
@@ -227,14 +244,14 @@ export async function createPurchase(
 		amount,
 		planKey: resolved.planKey,
 		devices: resolved.devices,
-		paymentMethod: input.paymentMethod,
+		paymentMethod,
 		planId: resolved.planId,
 		months: resolved.months,
 		trafficGb,
 		lteGb,
 		promoCode: promo?.code,
 		unlimited,
-		provider: 'platega',
+		provider: provider.id,
 	});
 
 	if (promo) {
@@ -248,24 +265,26 @@ export async function createPurchase(
 	const base = appBaseUrl();
 
 	try {
-		const result = await createPlategaPayment({
+		const result = await createProviderPayment(provider.id, {
 			orderId,
 			amount,
 			planKey: resolved.planKey,
-			paymentMethod: input.paymentMethod,
+			paymentMethod,
 			returnUrl: `${base}/?payment=success&order=${orderId}`,
 			failedUrl: `${base}/?payment=failed&order=${orderId}`,
 			userId: tgId,
 			userEmail: email,
 			userName: username ? `@${username}` : undefined,
 		});
-		await markPaymentCreated(id, 'platega', result.paymentId || null);
-		return { paymentUrl: result.paymentUrl, orderId, amount };
+		await markPaymentCreated(id, provider.id, result.paymentId || null);
+		return { paymentUrl: result.paymentUrl, orderId, amount, provider: provider.id };
 	} catch (error) {
 		await markPaymentFailed(id).catch(() => undefined);
 		if (promo) await releasePromo(orderId).catch(() => undefined);
-		if (error instanceof PlategaError) throw error;
-		throw new PlategaError(error instanceof Error ? error.message : 'Не удалось создать платёж');
+		if (error instanceof PaymentProviderError) throw error;
+		throw new PaymentProviderError(
+			error instanceof Error ? error.message : 'Не удалось создать платёж',
+		);
 	}
 }
 

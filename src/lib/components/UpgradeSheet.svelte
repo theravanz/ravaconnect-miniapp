@@ -11,12 +11,14 @@
 	import Wallet2Bold from '@solar-icons/svelte/bold/wallet-2';
 	import { showToast, ui } from '$lib/stores/app.svelte';
 	import {
+		fetchPaymentProviders,
 		payFromWallet,
 		purchase,
 		refreshHistory,
 		refreshSession,
 		session,
 		watchOrder,
+		type PaymentProviderInfo,
 	} from '$lib/stores/session.svelte';
 	import { haptic, openExternal } from '$lib/telegram';
 	import { t } from '$lib/i18n';
@@ -24,8 +26,7 @@
 	import { type PlanId, type DurationMonths, planPricing, customRange } from '$lib/tariffs';
 	import { catalog } from '$lib/stores/catalog.svelte';
 
-	type PaymentMethod = 'card' | 'sbp' | 'crypto';
-	type PayMethod = PaymentMethod | 'wallet';
+	type PayMethod = string;
 
 	interface Props {
 		open: boolean;
@@ -58,6 +59,14 @@
 	let email = $state('');
 	let payMethod = $state<PayMethod>('card');
 	let paying = $state(false);
+	let providers = $state<PaymentProviderInfo[]>([]);
+	let providerId = $state('');
+
+	const activeProviders = $derived(providers.filter((p) => p.enabled && p.methods.length > 0));
+	const currentProvider = $derived(
+		activeProviders.find((p) => p.id === providerId) ?? activeProviders[0] ?? null,
+	);
+	const availableMethods = $derived(currentProvider?.methods ?? []);
 
 	const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
 
@@ -93,11 +102,35 @@
 	const walletBalance = $derived(session.payload?.user.walletBalance ?? 0);
 	const canPayFromWallet = $derived(walletBalance + 0.001 >= total);
 
+	async function loadProviders(): Promise<void> {
+		const list = await fetchPaymentProviders();
+		providers = list;
+		const active = list.filter((p) => p.enabled && p.methods.length > 0);
+		if (!active.length) return;
+		if (!active.some((p) => p.id === providerId)) providerId = active[0].id;
+		const current = active.find((p) => p.id === providerId) ?? active[0];
+		if (payMethod !== 'wallet' && !current.methods.includes(payMethod)) {
+			payMethod = current.methods[0] ?? 'sbp';
+		}
+	}
+
+	function pickProvider(id: string): void {
+		haptic('light');
+		providerId = id;
+		const provider = activeProviders.find((p) => p.id === id);
+		if (provider && !provider.methods.includes(payMethod)) {
+			payMethod = provider.methods[0] ?? 'sbp';
+		}
+	}
+
 	$effect(() => {
 		if (open) {
 			step = 1;
 			promoCode = '';
+			providers = [];
+			providerId = '';
 			payMethod = walletBalance + 0.001 >= total ? 'wallet' : 'card';
+			void loadProviders();
 		}
 	});
 
@@ -129,13 +162,24 @@
 				return;
 			}
 
+			const provider = currentProvider;
+			if (!provider) {
+				haptic('error');
+				showToast(t('purchase.error'), 'info');
+				return;
+			}
+			const method = provider.methods.includes(payMethod)
+				? payMethod
+				: (provider.methods[0] ?? 'sbp');
+
 			const result = await purchase({
 				planId,
 				months,
 				devices,
 				trafficIdx,
 				lteIdx,
-				paymentMethod: payMethod,
+				paymentMethod: method,
+				provider: provider.id,
 				email: cleanEmail,
 				promo: promoCode.trim() || undefined,
 			});
@@ -372,30 +416,58 @@
 						<p class="mt-5 mb-2 text-[11px] font-medium text-white/35">
 							{t('wallet.orPayOnline')}
 						</p>
-						<div class="grid grid-cols-2 gap-2.5">
-							{#each [
-								{ id: 'card', title: 'PLATEGA', subtitle: t('topup.card') },
-								{ id: 'sbp', title: 'PLATEGA', subtitle: t('topup.sbp') },
-								{ id: 'crypto', title: 'PLATEGA', subtitle: t('topup.crypto') },
-							] as method (method.id)}
-								<button
-									type="button"
-									class="rounded-2xl border p-3 text-left transition-colors {payMethod === method.id
-										? 'border-lime/50 bg-lime/10'
-										: 'border-white/[0.08] bg-white/[0.03]'}"
-									aria-pressed={payMethod === method.id}
-									onclick={() => (payMethod = method.id as PaymentMethod)}
-								>
-									<span class="block text-[12px] font-bold text-white">{method.title}</span>
-									<span class="mt-1 block text-[11px] text-white/45">{method.subtitle}</span>
-								</button>
-							{/each}
-						</div>
+						{#if activeProviders.length === 0}
+							<p class="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3 text-[11px] text-white/45">
+								{t('topup.gatewayPending')}
+							</p>
+						{:else}
+							{#if activeProviders.length > 1}
+								<p class="mb-2 text-[11px] font-medium text-white/35">
+									{t('topup.provider')}
+								</p>
+								<div class="mb-3 grid grid-cols-2 gap-2.5">
+									{#each activeProviders as provider (provider.id)}
+										<button
+											type="button"
+											class="rounded-2xl border p-3 text-left transition-colors {providerId === provider.id
+												? 'border-lime/50 bg-lime/10'
+												: 'border-white/[0.08] bg-white/[0.03]'}"
+											aria-pressed={providerId === provider.id}
+											onclick={() => pickProvider(provider.id)}
+										>
+											<span class="block text-[12px] font-bold text-white">{provider.title}</span>
+										</button>
+									{/each}
+								</div>
+							{/if}
+							<div class="grid grid-cols-2 gap-2.5">
+								{#each availableMethods as method (method)}
+									<button
+										type="button"
+										class="rounded-2xl border p-3 text-left transition-colors {payMethod === method
+											? 'border-lime/50 bg-lime/10'
+											: 'border-white/[0.08] bg-white/[0.03]'}"
+										aria-pressed={payMethod === method}
+										onclick={() => (payMethod = method)}
+									>
+										<span class="block text-[12px] font-bold text-white">
+											{currentProvider?.title ?? ''}
+										</span>
+										<span class="mt-1 block text-[11px] text-white/45">
+											{t('topup.' + method)}
+										</span>
+									</button>
+								{/each}
+							</div>
+						{/if}
 
 						<button
 							type="button"
 							class="accent-btn tap mt-6 w-full rounded-full py-4 text-[15px] font-bold disabled:opacity-60"
-							disabled={paying || (payMethod === 'wallet' && !canPayFromWallet)}
+							disabled={paying ||
+								(payMethod === 'wallet' && !canPayFromWallet) ||
+								(payMethod !== 'wallet' &&
+									(!currentProvider || !availableMethods.includes(payMethod)))}
 							onclick={createPayment}
 						>
 							{paying
