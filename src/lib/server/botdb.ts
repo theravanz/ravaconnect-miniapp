@@ -644,7 +644,7 @@ export async function createPayment(
 
 	const rows = await query<{ id: number }>(
 		`insert into payments (user_id, amount, kind, order_id, provider, status, meta)
-		 values ($1, $2, 'subscription', $3, $4, 'pending', $5)
+		 values ($1, $2, 'subscription', $3, $4::text, 'pending', $5::text)
 		 returning id`,
 		[input.tgId, input.amount, orderId, provider, meta],
 	);
@@ -666,16 +666,16 @@ export async function markPaymentCreated(
 		await query(
 			`update payments
 			    set status = 'created',
-			        provider = $2,
-			        platega_id = case when $2 = 'platega' then coalesce($3, platega_id) else platega_id end,
-			        rollypay_id = case when $2 = 'rollypay' then coalesce($3, rollypay_id) else rollypay_id end
+			        provider = $2::text,
+			        platega_id = case when $2::text = 'platega' then coalesce($3::text, platega_id::text) else platega_id end,
+			        rollypay_id = case when $2::text = 'rollypay' then coalesce($3::text, rollypay_id::text) else rollypay_id end
 			  where id = $1`,
 			[id, provider, externalId],
 		);
 	} catch (error) {
 		if (!isMissingColumn(error)) throw error;
 		await query(
-			`update payments set status = 'created', platega_id = coalesce($2, platega_id)
+			`update payments set status = 'created', platega_id = coalesce($2::text, platega_id::text)
 			  where id = $1`,
 			[id, provider === 'platega' ? externalId : null],
 		);
@@ -711,7 +711,7 @@ export async function findRollypayPayment(
 	}
 	if (paymentId) {
 		values.push(paymentId);
-		conditions.push(`rollypay_id = $${values.length}`);
+		conditions.push(`rollypay_id = $${values.length}::text`);
 	}
 	if (!conditions.length) return null;
 	const rows = await query<BotPaymentRow>(
@@ -737,7 +737,7 @@ export async function markPaymentPaid(
 ): Promise<boolean> {
 	const rows = await query<{ id: number }>(
 		`update payments
-		    set status = 'paid', rollypay_id = coalesce($2, rollypay_id)
+		    set status = 'paid', rollypay_id = coalesce($2::text, rollypay_id::text)
 		  where id = $1 and status <> 'paid'
 		  returning id`,
 		[id, rollypayId],
@@ -752,7 +752,7 @@ export async function markRollypayPaymentFailed(
 ): Promise<void> {
 	await query(
 		`update payments
-		    set status = 'failed', rollypay_id = coalesce($2, rollypay_id)
+		    set status = 'failed', rollypay_id = coalesce($2::text, rollypay_id::text)
 		  where id = $1 and status <> 'failed'`,
 		[id, rollypayId],
 	);
@@ -897,7 +897,7 @@ export async function createTopupPayment(
 
 	const rows = await query<{ id: number }>(
 		`insert into payments (user_id, amount, kind, order_id, provider, status, meta)
-		 values ($1, $2, 'topup', $3, $4, 'pending', $5)
+		 values ($1, $2, 'topup', $3, $4::text, 'pending', $5::text)
 		 returning id`,
 		[input.tgId, input.amount, orderId, provider, meta],
 	);
@@ -1001,7 +1001,7 @@ export async function createWalletSubscription(
 
 		await client.query(
 			`insert into payments (user_id, amount, kind, order_id, status, meta)
-			 values ($1, $2, 'subscription', $3, 'paid', $4)`,
+			 values ($1, $2, 'subscription', $3, 'paid', $4::text)`,
 			[input.tgId, input.amount, orderId, meta],
 		);
 
