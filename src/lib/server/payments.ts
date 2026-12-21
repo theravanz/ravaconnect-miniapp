@@ -197,8 +197,8 @@ export async function resolveOrder(input: PurchaseInput, tgId: string): Promise<
 }
 
 export function appBaseUrl(): string {
-	const raw =
-		process.env.PUBLIC_APP_URL || process.env.MINIAPP_URL || 'https://app.ravaconnect.space';
+	const raw = (process.env.PUBLIC_APP_URL || process.env.MINIAPP_URL || '').trim();
+	if (!raw) throw new Error('PUBLIC_APP_URL не задан');
 	return raw.replace(/\/+$/, '');
 }
 
@@ -234,6 +234,7 @@ export async function createPurchase(
 		lteGb,
 		promoCode: promo?.code,
 		unlimited,
+		provider: 'platega',
 	});
 
 	if (promo) {
@@ -258,7 +259,7 @@ export async function createPurchase(
 			userEmail: email,
 			userName: username ? `@${username}` : undefined,
 		});
-		await markPaymentCreated(id, result.paymentId || null);
+		await markPaymentCreated(id, 'platega', result.paymentId || null);
 		return { paymentUrl: result.paymentUrl, orderId, amount };
 	} catch (error) {
 		await markPaymentFailed(id).catch(() => undefined);

@@ -51,7 +51,9 @@ export interface BotPaymentRow {
 	amount: string;
 	kind: string;
 	order_id: string | null;
+	provider: string;
 	platega_id: string | null;
+	rollypay_id: string | null;
 	status: string;
 	meta: string | null;
 	created_at_ms: number;
@@ -590,18 +592,21 @@ export interface CreatePaymentInput {
 	lteGb?: number | null;
 	promoCode?: string;
 	unlimited?: boolean;
+	provider?: string;
 }
 
 export async function createPayment(
 	input: CreatePaymentInput,
 ): Promise<{ id: number; orderId: string }> {
 	const orderId = crypto.randomUUID();
+	const provider = input.provider || 'platega';
 	const meta = JSON.stringify({
 		plan_key: input.planKey,
 		devices: input.devices,
 		payment_method: input.paymentMethod,
 		plan_id: input.planId,
 		months: input.months,
+		provider,
 		...(input.trafficGb !== undefined ? { traffic_gb: input.trafficGb } : {}),
 		...(input.lteGb !== undefined ? { lte_gb: input.lteGb } : {}),
 		...(input.promoCode ? { promo_code: input.promoCode } : {}),
@@ -610,21 +615,43 @@ export async function createPayment(
 	});
 
 	const rows = await query<{ id: number }>(
-		`insert into payments (user_id, amount, kind, order_id, status, meta)
-		 values ($1, $2, 'subscription', $3, 'pending', $4)
+		`insert into payments (user_id, amount, kind, order_id, provider, status, meta)
+		 values ($1, $2, 'subscription', $3, $4, 'pending', $5)
 		 returning id`,
-		[input.tgId, input.amount, orderId, meta],
+		[input.tgId, input.amount, orderId, provider, meta],
 	);
 
 	return { id: Number(rows[0].id), orderId };
 }
 
-export async function markPaymentCreated(id: number, plategaId: string | null): Promise<void> {
-	await query(
-		`update payments set status = 'created', platega_id = coalesce($2, platega_id)
-		  where id = $1`,
-		[id, plategaId],
-	);
+/**
+ * Помечает платёж созданным у провайдера. ID сохраняется в колонку
+ * нужного шлюза: platega_id для platega, rollypay_id для rollypay.
+ * Если миграция бота ещё не применена — откатываемся к старой схеме.
+ */
+export async function markPaymentCreated(
+	id: number,
+	provider: string,
+	externalId: string | null,
+): Promise<void> {
+	try {
+		await query(
+			`update payments
+			    set status = 'created',
+			        provider = $2,
+			        platega_id = case when $2 = 'platega' then coalesce($3, platega_id) else platega_id end,
+			        rollypay_id = case when $2 = 'rollypay' then coalesce($3, rollypay_id) else rollypay_id end
+			  where id = $1`,
+			[id, provider, externalId],
+		);
+	} catch (error) {
+		if (!isMissingColumn(error)) throw error;
+		await query(
+			`update payments set status = 'created', platega_id = coalesce($2, platega_id)
+			  where id = $1`,
+			[id, provider === 'platega' ? externalId : null],
+		);
+	}
 }
 
 export async function markPaymentFailed(id: number): Promise<void> {
@@ -634,7 +661,8 @@ export async function markPaymentFailed(id: number): Promise<void> {
 export async function getPaymentByOrderId(orderId: string): Promise<BotPaymentRow | null> {
 	const rows = await query<BotPaymentRow>(
 		`select id, user_id::text as user_id, amount::text as amount, kind,
-		        order_id, platega_id, status, meta,
+		        order_id, coalesce(provider, 'platega') as provider,
+		        platega_id, rollypay_id, status, meta,
 		        (extract(epoch from created_at) * 1000)::float8 as created_at_ms
 		   from payments where order_id = $1 limit 1`,
 		[orderId],
@@ -662,7 +690,8 @@ export async function getLatestPaidMeta(tgId: string): Promise<Record<string, un
 export async function getPayments(tgId: string, limit = 30): Promise<BotPaymentRow[]> {
 	return query<BotPaymentRow>(
 		`select id, user_id::text as user_id, amount::text as amount, kind,
-		        order_id, platega_id, status, meta,
+		        order_id, coalesce(provider, 'platega') as provider,
+		        platega_id, rollypay_id, status, meta,
 		        (extract(epoch from created_at) * 1000)::float8 as created_at_ms
 		   from payments where user_id = $1 order by created_at desc limit $2`,
 		[tgId, limit],
@@ -685,6 +714,7 @@ export interface CreateTopupInput {
 	tgId: string;
 	amount: number;
 	paymentMethod: string;
+	provider?: string;
 }
 
 /** Создаёт платёж на пополнение кошелька. */
@@ -692,17 +722,19 @@ export async function createTopupPayment(
 	input: CreateTopupInput,
 ): Promise<{ id: number; orderId: string }> {
 	const orderId = crypto.randomUUID();
+	const provider = input.provider || 'platega';
 	const meta = JSON.stringify({
 		source: 'miniapp',
 		purpose: 'wallet',
 		payment_method: input.paymentMethod,
+		provider,
 	});
 
 	const rows = await query<{ id: number }>(
-		`insert into payments (user_id, amount, kind, order_id, status, meta)
-		 values ($1, $2, 'topup', $3, 'pending', $4)
+		`insert into payments (user_id, amount, kind, order_id, provider, status, meta)
+		 values ($1, $2, 'topup', $3, $4, 'pending', $5)
 		 returning id`,
-		[input.tgId, input.amount, orderId, meta],
+		[input.tgId, input.amount, orderId, provider, meta],
 	);
 
 	return { id: Number(rows[0].id), orderId };

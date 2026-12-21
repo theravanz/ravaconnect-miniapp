@@ -67,7 +67,12 @@ export async function createWalletTopup(
 	const email = validateEmail(emailRaw);
 
 	await ensureBotUser(tgId, username);
-	const { id, orderId } = await createTopupPayment({ tgId, amount, paymentMethod });
+	const { id, orderId } = await createTopupPayment({
+		tgId,
+		amount,
+		paymentMethod,
+		provider: 'platega',
+	});
 
 	const base = appBaseUrl();
 
@@ -84,7 +89,7 @@ export async function createWalletTopup(
 			userEmail: email,
 			userName: username ? `@${username}` : undefined,
 		});
-		await markPaymentCreated(id, result.paymentId || null);
+		await markPaymentCreated(id, 'platega', result.paymentId || null);
 		return { paymentUrl: result.paymentUrl, orderId, amount };
 	} catch (error) {
 		await markPaymentFailed(id).catch(() => undefined);

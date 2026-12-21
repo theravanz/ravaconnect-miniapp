@@ -24,10 +24,10 @@ function isPlaceholder(value: string): boolean {
 }
 
 function resolveApiUrl(raw?: string): string {
-	const fallback = 'https://app.platega.io/transaction/process';
-	if (!raw) return fallback;
+	const value = (raw ?? '').trim();
+	if (!value) return '';
 	try {
-		const url = new URL(raw);
+		const url = new URL(value);
 		if (url.pathname.includes('/api/v1/')) {
 			url.pathname = '/transaction/process';
 			url.search = '';
@@ -36,7 +36,7 @@ function resolveApiUrl(raw?: string): string {
 		}
 		return url.toString();
 	} catch {
-		return fallback;
+		return '';
 	}
 }
 
@@ -89,6 +89,9 @@ export async function createPlategaPayment(
 		throw new PlategaError(
 			'Оплата временно недоступна. Попробуйте позже.',
 		);
+	}
+	if (!config.apiUrl) {
+		throw new PlategaError('PLATEGA_API_URL не задан');
 	}
 
 	const payload = {
