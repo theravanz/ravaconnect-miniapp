@@ -8,6 +8,10 @@
 const API_URL = (process.env.REMNAWAVE_API_URL ?? '').trim();
 const API_TOKEN = (process.env.REMNAWAVE_API_TOKEN ?? process.env.REMNAWAVE_TOKEN ?? '').trim();
 const SQUAD_UUID = (process.env.REMNAWAVE_SQUAD_UUID ?? '').trim();
+// Доп. squad для выделенного LTE-канала (если задан).
+const LTE_SQUAD_UUID = (process.env.REMNAWAVE_LTE_SQUAD_UUID ?? '').trim();
+// Альтернативный squad для тарифов с 1 сервером (LITE), если задан.
+const LITE_SQUAD_UUID = (process.env.REMNAWAVE_LITE_SQUAD_UUID ?? '').trim();
 const USERNAME_PREFIX = (process.env.REMNAWAVE_USERNAME_PREFIX ?? '').trim();
 const TIMEOUT_MS = 5_000;
 
@@ -159,6 +163,12 @@ export async function provisionPanelUser(input: {
 	devices: number;
 	expireAt: Date;
 	trafficGb?: number | null;
+	/** Есть ли в тарифе выделенный LTE-канал (lte_gb > 0). */
+	lte?: boolean;
+	/** Число серверов/нод из тарифа (LITE — 1, остальные — 9). */
+	servers?: number;
+	/** Тариф из заказа: LITE / BASIC / PRO / ULTRA / CUSTOM. */
+	planId?: string;
 }): Promise<ProvisionResult> {
 	if (!panelEnabled()) return { ok: false, reason: 'disabled' };
 	if (!SQUAD_UUID) return { ok: false, reason: 'no_squad' };
@@ -175,8 +185,24 @@ export async function provisionPanelUser(input: {
 			user = null;
 		}
 
-		const squads = new Set((user?.activeInternalSquads ?? []).map((squad) => squad.uuid));
-		squads.add(SQUAD_UUID);
+		// Управляемыми считаем только squad'ы из env: их пересобираем по
+		// тарифу (чтобы при смене тарифа снялся лишний LTE/серверный доступ).
+		// Остальные squad'ы пользователя сохраняем.
+		const managed = new Set(
+			[SQUAD_UUID, LTE_SQUAD_UUID, LITE_SQUAD_UUID].filter(Boolean),
+		);
+		const squads = new Set(
+			(user?.activeInternalSquads ?? [])
+				.map((squad) => squad.uuid)
+				.filter((uuid) => !managed.has(uuid)),
+		);
+
+		const useLiteSquad =
+			Boolean(LITE_SQUAD_UUID) &&
+			(input.servers !== undefined ? input.servers <= 1 : input.planId === 'LITE');
+		const baseSquad = useLiteSquad ? LITE_SQUAD_UUID : SQUAD_UUID;
+		squads.add(baseSquad);
+		if (input.lte && LTE_SQUAD_UUID) squads.add(LTE_SQUAD_UUID);
 
 		const trafficLimitBytes =
 			input.trafficGb === undefined

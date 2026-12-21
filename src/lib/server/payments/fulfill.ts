@@ -7,6 +7,7 @@
 import {
 	createPaidSubscription,
 	creditWallet,
+	getMiniappCatalog,
 	getPlan,
 	setPromoStatus,
 } from '../botdb';
@@ -31,6 +32,55 @@ export interface FulfillPaymentInput {
 	meta: string | null;
 }
 
+function parseGb(value: unknown): number | null | undefined {
+	if (value === null) return null;
+	if (value === undefined) return undefined;
+	const parsed = Number(value);
+	return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+}
+
+interface TariffDefaults {
+	baseGb: number | null;
+	lteGb: number | null;
+	devices: number;
+	servers: number;
+}
+
+/**
+ * Параметры тарифа из заказа (`plan_id`) — те же, что бот пишет в meta
+ * платежа: base/traffic, lte, устройства и число серверов. Нужны, если
+ * платёж создан ботом и часть полей в meta отсутствует.
+ */
+async function resolveTariffDefaults(planId: string | undefined): Promise<TariffDefaults | null> {
+	if (!planId) return null;
+	const catalog = await getMiniappCatalog().catch((error) => {
+		console.warn('[fulfill] tariff catalog unavailable:', (error as Error).message);
+		return null;
+	});
+	if (!catalog) return null;
+
+	if (planId === 'CUSTOM') {
+		return {
+			baseGb: catalog.custom.traffic[0]?.gb ?? null,
+			lteGb: catalog.custom.lte[0]?.gb ?? null,
+			devices: 1,
+			servers: catalog.custom.servers,
+		};
+	}
+
+	if (planId in catalog.plans) {
+		const plan = catalog.plans[planId as keyof typeof catalog.plans];
+		return {
+			baseGb: plan.baseGb,
+			lteGb: plan.lteGb,
+			devices: plan.devices,
+			servers: plan.servers,
+		};
+	}
+
+	return null;
+}
+
 export async function fulfillPayment(payment: FulfillPaymentInput): Promise<void> {
 	if (payment.kind === 'topup') {
 		await creditWallet(payment.userId, payment.amount);
@@ -40,33 +90,45 @@ export async function fulfillPayment(payment: FulfillPaymentInput): Promise<void
 	await setPromoStatus(payment.orderId, 'paid');
 
 	let planKey = '1m';
-	let devices = 1;
+	let planId: string | undefined;
+	let devices: number | undefined;
 	let trafficGb: number | null | undefined;
 	let lteGb: number | null | undefined;
+	let unlimited = false;
 	try {
 		const meta = payment.meta
 			? (JSON.parse(payment.meta) as {
 					plan_key?: string;
+					plan_id?: string;
 					devices?: number;
 					traffic_gb?: number | null;
 					lte_gb?: number | null;
+					unlimited?: boolean;
 				})
 			: {};
 		if (meta.plan_key) planKey = meta.plan_key;
-		if (meta.devices) devices = clampDevices(Number(meta.devices));
-		if (meta.traffic_gb === null) trafficGb = null;
-		else if (meta.traffic_gb !== undefined) {
-			const value = Number(meta.traffic_gb);
-			if (Number.isFinite(value) && value >= 0) trafficGb = value;
+		if (typeof meta.plan_id === 'string' && meta.plan_id.trim()) planId = meta.plan_id.trim();
+		if (meta.devices !== undefined) {
+			const value = Number(meta.devices);
+			if (Number.isFinite(value) && value >= 1) devices = clampDevices(value);
 		}
-		if (meta.lte_gb === null) lteGb = null;
-		else if (meta.lte_gb !== undefined) {
-			const value = Number(meta.lte_gb);
-			if (Number.isFinite(value) && value >= 0) lteGb = value;
-		}
+		trafficGb = parseGb(meta.traffic_gb);
+		lteGb = parseGb(meta.lte_gb);
+		if (meta.unlimited === true) unlimited = true;
 	} catch {
 		// оставляем план по умолчанию
 	}
+
+	const tariff = await resolveTariffDefaults(planId);
+
+	// Как в боте: безлимитный промокод ставит traffic_gb и lte_gb в null.
+	if (unlimited) {
+		trafficGb = null;
+		lteGb = null;
+	}
+	if (devices === undefined) devices = tariff ? clampDevices(tariff.devices) : 3;
+	if (trafficGb === undefined && tariff) trafficGb = tariff.baseGb;
+	if (lteGb === undefined && tariff) lteGb = tariff.lteGb;
 
 	const plan = await getPlan(planKey).catch(() => null);
 	if (!plan) {
@@ -80,11 +142,16 @@ export async function fulfillPayment(payment: FulfillPaymentInput): Promise<void
 	// В панели один общий лимит: базовый трафик + LTE.
 	const totalTrafficGb =
 		trafficGb === null ? null : trafficGb !== undefined ? trafficGb + (lteGb ?? 0) : undefined;
+	// LTE-сквад выдаём, только если в тарифе реально есть выделенный канал.
+	const lteEnabled = lteGb != null && lteGb > 0;
 
 	const provisioned = await provisionPanelUser({
 		tgId: payment.userId,
 		devices,
 		expireAt: expiresAt,
+		lte: lteEnabled,
+		...(tariff ? { servers: tariff.servers } : {}),
+		...(planId ? { planId } : {}),
 		...(totalTrafficGb !== undefined ? { trafficGb: totalTrafficGb } : {}),
 	});
 	if (!provisioned.ok) {
