@@ -7,7 +7,7 @@
  * Ответ: pay_url, payment_id.
  */
 
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { getRollypayConfig } from '../../rollypay';
 import {
 	PaymentProviderError,
@@ -15,6 +15,23 @@ import {
 	type CreatePaymentResult,
 	type PaymentProvider,
 } from '../types';
+
+/** HMAC-SHA256 от строки `${timestamp}.${rawBody}` ключом signing_secret. */
+export function verifyRollypaySignature(
+	rawBody: string,
+	timestamp: string | null | undefined,
+	signature: string | null | undefined,
+	signingSecret: string,
+): boolean {
+	if (!signingSecret || !timestamp || !signature) return false;
+	const expected = createHmac('sha256', signingSecret)
+		.update(`${timestamp}.${rawBody}`)
+		.digest('hex');
+	const a = Buffer.from(expected);
+	const b = Buffer.from(signature.trim().toLowerCase());
+	if (a.length !== b.length) return false;
+	return timingSafeEqual(a, b);
+}
 
 function firstString(...values: unknown[]): string | undefined {
 	for (const value of values) {

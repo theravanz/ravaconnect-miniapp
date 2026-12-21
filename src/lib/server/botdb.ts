@@ -698,6 +698,143 @@ export async function getPaymentByOrderId(orderId: string): Promise<BotPaymentRo
 	return rows[0] ?? null;
 }
 
+/** Платёж Rollypay по order_id или внешнему payment_id. */
+export async function findRollypayPayment(
+	orderId: string | null,
+	paymentId: string | null,
+): Promise<BotPaymentRow | null> {
+	const conditions: string[] = [];
+	const values: unknown[] = [];
+	if (orderId) {
+		values.push(orderId);
+		conditions.push(`order_id = $${values.length}`);
+	}
+	if (paymentId) {
+		values.push(paymentId);
+		conditions.push(`rollypay_id = $${values.length}`);
+	}
+	if (!conditions.length) return null;
+	const rows = await query<BotPaymentRow>(
+		`select id, user_id::text as user_id, amount::text as amount, kind,
+		        order_id, coalesce(provider, 'platega') as provider,
+		        platega_id, rollypay_id, status, meta,
+		        (extract(epoch from created_at) * 1000)::float8 as created_at_ms
+		   from payments
+		  where provider = 'rollypay' and (${conditions.join(' or ')})
+		  order by created_at desc limit 1`,
+		values,
+	);
+	return rows[0] ?? null;
+}
+
+/**
+ * Атомарно переводит платёж в paid. Возвращает true только при первом
+ * переходе — повторный колбэк не выдаст товар дважды.
+ */
+export async function markPaymentPaid(
+	id: number,
+	rollypayId: string | null,
+): Promise<boolean> {
+	const rows = await query<{ id: number }>(
+		`update payments
+		    set status = 'paid', rollypay_id = coalesce($2, rollypay_id)
+		  where id = $1 and status <> 'paid'
+		  returning id`,
+		[id, rollypayId],
+	);
+	return rows.length > 0;
+}
+
+/** Переводит платёж Rollypay в failed. */
+export async function markRollypayPaymentFailed(
+	id: number,
+	rollypayId: string | null,
+): Promise<void> {
+	await query(
+		`update payments
+		    set status = 'failed', rollypay_id = coalesce($2, rollypay_id)
+		  where id = $1 and status <> 'failed'`,
+		[id, rollypayId],
+	);
+}
+
+/** Зачисляет пополнение на кошелёк пользователя. */
+export async function creditWallet(tgId: string, amount: number): Promise<void> {
+	if (!Number.isFinite(amount) || amount <= 0) return;
+	await ensureWalletColumn();
+	await query(
+		`update users set wallet_balance = coalesce(wallet_balance, 0) + $2 where id = $1`,
+		[tgId, amount],
+	);
+}
+
+/** Синхронизирует статус промокода с исходом платежа. */
+export async function setPromoStatus(
+	orderId: string | null | undefined,
+	status: 'paid' | 'failed',
+): Promise<void> {
+	if (!orderId) return;
+	try {
+		if (status === 'paid') {
+			await query(
+				`update promo_redemptions set status = 'paid'
+				  where order_id = $1 and status <> 'paid'`,
+				[orderId],
+			);
+			return;
+		}
+		const rows = await query<{ code: string }>(
+			`update promo_redemptions set status = 'failed'
+			  where order_id = $1 and status = 'pending'
+			  returning code`,
+			[orderId],
+		);
+		for (const row of rows) {
+			await query(
+				`update promo_codes set used_count = greatest(0, coalesce(used_count, 0) - 1)
+				  where code = $1`,
+				[row.code],
+			);
+		}
+	} catch (error) {
+		console.warn('[botdb] promo sync skipped:', (error as Error).message);
+	}
+}
+
+/** Создаёт активную подписку с накоплением срока. */
+export async function createPaidSubscription(
+	tgId: string,
+	planKey: string,
+	devices: number,
+	days: number,
+): Promise<Date> {
+	const current = await query<{ expires_at_ms: number | null }>(
+		`select (extract(epoch from max(expires_at)) * 1000)::float8 as expires_at_ms
+		   from subscriptions
+		  where user_id = $1 and status <> 'cancelled' and expires_at > now()`,
+		[tgId],
+	);
+	const base = Math.max(Date.now(), Number(current[0]?.expires_at_ms ?? 0) || 0);
+	const expiresAt = new Date(base + days * 86_400_000);
+	// Колонка timestamp without time zone: передаём наивный UTC.
+	const expiresAtSql = expiresAt.toISOString().replace('T', ' ').replace('Z', '');
+	try {
+		await query(
+			`insert into subscriptions (user_id, plan, status, devices, expires_at)
+			 values ($1, $2, 'active', $3, $4)`,
+			[tgId, planKey, devices, expiresAtSql],
+		);
+	} catch (error) {
+		if (!isMissingColumn(error)) throw error;
+		await query(
+			`insert into subscriptions (user_id, plan, status, expires_at)
+			 values ($1, $2, 'active', $3)`,
+			[tgId, planKey, expiresAtSql],
+		);
+	}
+	return expiresAt;
+}
+
 /** Метаданные последнего оплаченного платежа (тариф мини-аппа). */
 export async function getLatestPaidMeta(tgId: string): Promise<Record<string, unknown> | null> {
 	const rows = await query<{ meta: string | null }>(
