@@ -858,7 +858,9 @@ export async function getPayments(tgId: string, limit = 30): Promise<BotPaymentR
 		        order_id, coalesce(provider, 'platega') as provider,
 		        platega_id, rollypay_id, status, meta,
 		        (extract(epoch from created_at) * 1000)::float8 as created_at_ms
-		   from payments where user_id = $1 order by created_at desc limit $2`,
+		   from payments
+		  where user_id = $1 and coalesce(provider, '') <> 'admin'
+		  order by created_at desc limit $2`,
 		[tgId, limit],
 	);
 }

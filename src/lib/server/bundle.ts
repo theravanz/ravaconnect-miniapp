@@ -93,6 +93,7 @@ async function ensurePanelUser(
 	sub: BotSubscriptionRow | null,
 	devices: number | null,
 	trafficGb: number | null | undefined,
+	tariff?: { planId?: string; lte?: boolean; servers?: number },
 ): Promise<PanelUser | null> {
 	let user = await resolvePanelUser(tgId).catch((error) => {
 		console.warn('[bundle] panel lookup failed:', (error as Error).message);
@@ -106,6 +107,9 @@ async function ensurePanelUser(
 		devices: devices ?? 3,
 		expireAt: new Date(Number(sub.expires_at_ms)),
 		...(trafficGb !== undefined ? { trafficGb } : {}),
+		...(tariff?.lte !== undefined ? { lte: tariff.lte } : {}),
+		...(tariff?.servers !== undefined ? { servers: tariff.servers } : {}),
+		...(tariff?.planId ? { planId: tariff.planId } : {}),
 	};
 
 	if (!user) {
@@ -205,7 +209,33 @@ export async function loadSession(
 	const panelTrafficGb =
 		trafficGb === null ? null : trafficGb !== undefined ? trafficGb + (lteGb ?? 0) : undefined;
 
-	const user = await ensurePanelUser(tgId, sub, devicesKnown, panelTrafficGb);
+	// Тариф из meta нужен, чтобы при синхронизации панели выставить squad'ы
+	// (LITE / общий / LTE) и число серверов — руками из админки или после оплаты.
+	const paidPlanId =
+		typeof paidMeta?.['plan_id'] === 'string' ? paidMeta.plan_id.toUpperCase() : undefined;
+	let tariffInfo: { planId?: string; lte?: boolean; servers?: number } | undefined;
+	if (paidPlanId === 'CUSTOM') {
+		tariffInfo = {
+			planId: 'CUSTOM',
+			servers: catalog.custom.servers,
+			lte: lteGb != null && lteGb > 0,
+		};
+	} else if (paidPlanId && paidPlanId in catalog.plans) {
+		const plan = catalog.plans[paidPlanId as keyof typeof catalog.plans];
+		tariffInfo = {
+			planId: paidPlanId,
+			servers: plan.servers,
+			lte: lteGb !== undefined ? lteGb != null && lteGb > 0 : plan.lteGb != null && plan.lteGb > 0,
+		};
+	}
+
+	const user = await ensurePanelUser(
+		tgId,
+		sub,
+		devicesKnown,
+		panelTrafficGb,
+		tariffInfo,
+	);
 
 	const expiresAtMs = active
 		? Number(sub!.expires_at_ms)
