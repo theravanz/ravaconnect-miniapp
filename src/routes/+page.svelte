@@ -13,6 +13,10 @@
 
 	/* SSR отдаёт пустое состояние; реальные данные приходят из /api/session. */
 	const bundle = $derived((session.payload?.bundle ?? data.bundle) as SubscriptionBundle);
+	const isExpired = $derived(
+		!bundle.expiresAt ||
+			Math.ceil((new Date(bundle.expiresAt).getTime() - Date.now()) / 86_400_000) <= 0,
+	);
 </script>
 
 <svelte:head>
@@ -30,7 +34,7 @@
 		<QuickActions {bundle} />
 	</div>
 	<div class="animate-rise" style:animation-delay="110ms">
-		<TrafficStats mobile={bundle.traffic.mobile} base={bundle.traffic.base} />
+		<TrafficStats mobile={bundle.traffic.mobile} base={bundle.traffic.base} blurred={isExpired} />
 	</div>
 	<div class="animate-rise" style:animation-delay="170ms">
 		{#if bundle.subscriptionUrl}

@@ -20,6 +20,7 @@
 			: 0,
 	);
 	const display = $derived(expiryDisplay(totalDays));
+	const isExpired = $derived(totalDays === 0);
 	const until = $derived(hasSubscription ? formatDayMonth(bundle.expiresAt) : '—');
 	const durationLabel = $derived(display.word);
 	const extraLabel = $derived(display.extraDays ? display.extra : null);
@@ -51,19 +52,23 @@
 			: ''}"
 	>
 		<div
-			class="card-lime card-face card-face-front absolute inset-0 rounded-[26px] p-5"
+			class="card-face card-face-front absolute inset-0 flex flex-col justify-between overflow-hidden rounded-[26px] border p-5 {isExpired
+				? 'border-white/10 bg-[#202322]'
+				: 'card-lime border-transparent'}"
 			aria-hidden={showBalance}
 			inert={showBalance}
 		>
 			<!-- свечение карты обрезается по её скруглённым краям -->
-			<div
-				class="pointer-events-none absolute inset-0 overflow-hidden rounded-[26px]"
-				aria-hidden="true"
-			>
-				<div class="absolute -top-16 -right-10 size-44 rounded-full bg-white/30 blur-3xl"></div>
-				<div class="absolute -bottom-24 right-2 size-40 rounded-full bg-white/20 blur-3xl"></div>
-				<div class="absolute top-6 -left-8 size-32 rounded-full bg-white/25 blur-2xl"></div>
-			</div>
+			{#if !isExpired}
+				<div
+					class="pointer-events-none absolute inset-0 overflow-hidden rounded-[26px]"
+					aria-hidden="true"
+				>
+					<div class="absolute -top-16 -right-10 size-44 rounded-full bg-white/30 blur-3xl"></div>
+					<div class="absolute -bottom-24 right-2 size-40 rounded-full bg-white/20 blur-3xl"></div>
+					<div class="absolute top-6 -left-8 size-32 rounded-full bg-white/25 blur-2xl"></div>
+				</div>
+			{/if}
 
 			<!-- Временный зимний декор: снег на верхней кромке карты; летит вместе с переворотом -->
 			<img
@@ -104,17 +109,27 @@
 				</div>
 
 				<div class="flex items-end justify-between gap-3">
-					<div>
-						<p class="text-[10.5px] font-semibold tracking-[0.14em] text-white/80 uppercase">
-							{t('profile.activeUntil')}
-						</p>
-						<p class="mt-0.5 text-[15.5px] font-semibold text-white">{until}</p>
-					</div>
-					<span
-						class="rounded-xl bg-white/30 px-3.5 py-2 font-display text-[12px] font-bold tracking-widest text-white shadow-sm"
-					>
-						{bundle.plan ?? t('profile.noConnection')}
-					</span>
+					{#if isExpired}
+						<p class="text-[12px] font-medium text-white/60">Подписка закончилась</p>
+						<a
+							href={resolve('/tariffs')}
+							class="shrink-0 rounded-xl bg-lime px-3.5 py-2 font-display text-[12px] font-bold text-night shadow-sm transition-colors hover:bg-lime/90"
+						>
+							Продлить
+						</a>
+					{:else}
+						<div>
+							<p class="text-[10.5px] font-semibold tracking-[0.14em] text-white/80 uppercase">
+								{t('profile.activeUntil')}
+							</p>
+							<p class="mt-0.5 text-[15.5px] font-semibold text-white">{until}</p>
+						</div>
+						<span
+							class="rounded-xl bg-white/30 px-3.5 py-2 font-display text-[12px] font-bold tracking-widest text-white shadow-sm"
+						>
+							{bundle.plan ?? t('profile.noConnection')}
+						</span>
+					{/if}
 				</div>
 			</div>
 		</div>
