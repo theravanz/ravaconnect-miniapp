@@ -258,7 +258,11 @@ export async function loadSession(
 			])
 		: [[], []];
 
-	const usedBytes = Number(user?.userTraffic?.usedTrafficBytes ?? 0) || 0;
+	const panelUsedBytes = Number(user?.userTraffic?.usedTrafficBytes ?? 0) || 0;
+	const usedBytes =
+		user?.trafficLimitStrategy === 'MONTH' && history.length > 0
+			? history.reduce((total, point) => total + point.bytes, 0)
+			: panelUsedBytes;
 	const rawLimit = Number(user?.trafficLimitBytes ?? 0);
 	const limitBytes = rawLimit > 0 ? rawLimit : null;
 	// LTE-часть из тарифа показываем отдельной плиткой, а базовую считаем

@@ -279,6 +279,9 @@ function usageRange(strategy: string): { start: string; end: string } {
 		case 'WEEK':
 			start.setUTCDate(start.getUTCDate() - 7);
 			break;
+		case 'MONTH':
+			start.setUTCDate(1);
+			break;
 		default:
 			start.setUTCDate(start.getUTCDate() - 30);
 			break;
