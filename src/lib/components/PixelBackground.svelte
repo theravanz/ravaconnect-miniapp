@@ -25,6 +25,15 @@
         let dpr = 1;
         let raf = 0;
         let lastAmbient = 0;
+        const snowflakes = Array.from({ length: 100 }, () => ({
+                x: Math.random(),
+                y: Math.random(),
+                radius: 0.8 + Math.random() * 1.1,
+                speed: 10 + Math.random() * 18,
+                drift: (Math.random() - 0.5) * 7,
+                phase: Math.random() * Math.PI * 2,
+        }));
+        let lastSnowFrame = 0;
 
         /** Детерминированный «шум» яркости пикселя — красивая рябь решётки. */
         function noise(col: number, row: number): number {
@@ -122,6 +131,25 @@
                                 ctx.fillStyle = `rgb(${r | 0},${g | 0},${b | 0})`;
                                 ctx.fillRect(x, y, size, size);
                         }
+                }
+
+                // Мелкий снег остаётся в слое фона, под карточками и остальным интерфейсом.
+                const delta = lastSnowFrame ? Math.min((now - lastSnowFrame) / 1000, 0.05) : 0;
+                lastSnowFrame = now;
+                for (const flake of snowflakes) {
+                        flake.y += (flake.speed * delta) / height;
+                        flake.x += (flake.drift * delta) / width;
+                        if (flake.y > 1.02) {
+                                flake.y = -0.02;
+                                flake.x = Math.random();
+                        }
+                        if (flake.x < -0.02) flake.x = 1.02;
+                        if (flake.x > 1.02) flake.x = -0.02;
+                        const shimmer = 0.28 + (Math.sin(now / 900 + flake.phase) + 1) * 0.12;
+                        ctx.beginPath();
+                        ctx.arc(flake.x * width, flake.y * height, flake.radius, 0, Math.PI * 2);
+                        ctx.fillStyle = `rgba(235, 246, 232, ${shimmer})`;
+                        ctx.fill();
                 }
 
                 raf = requestAnimationFrame(draw);
