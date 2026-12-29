@@ -10,6 +10,7 @@
 	import { fly } from 'svelte/transition';
 	import { quintOut } from 'svelte/easing';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import Wallet2Bold from '@solar-icons/svelte/bold/wallet-2';
 	import AltArrowRightBold from '@solar-icons/svelte/bold/alt-arrow-right';
 	import PageTitle from '$lib/components/PageTitle.svelte';
@@ -42,7 +43,8 @@
 	let selected = $state<PlanId | null>(null);
 
 	/* Состояние для модала покупки/апгрейда */
-	let upgradeMode = $state<'buy' | 'upgrade' | 'renew'>('buy');
+	let upgradeMode = $state<'buy' | 'upgrade' | 'renew' | 'gift'>('buy');
+	const gifting = $derived(page.url.searchParams.get('gift') === '1');
 
 	const fixedPlans = $derived([
 		catalog.data.plans.LITE,
@@ -80,7 +82,9 @@
 		const isCurrent = planId === currentPlan;
 		const hasPlan = currentPlan != null;
 
-		if (isCurrent) {
+		if (gifting) {
+			upgradeMode = 'gift';
+		} else if (isCurrent) {
 			upgradeMode = 'renew';
 		} else if (hasPlan) {
 			upgradeMode = 'upgrade';
@@ -117,7 +121,7 @@
 				? t('tariffs.buyFor', { months })
 				: t('tariffs.buyForMany', { months, price: plan.monthly });
 
-		let btnTitle = t('tariffs.buy', { plan: plan.id });
+		let btnTitle = gifting ? t('profile.giftFriend') : t('tariffs.buy', { plan: plan.id });
 		if (isCurrent) {
 			btnTitle = t('tariffs.renew', { plan: plan.id });
 		} else if (hasPlan) {

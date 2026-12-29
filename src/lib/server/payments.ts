@@ -73,6 +73,8 @@ export interface PurchaseInput {
 	email?: string;
 	/** Промокод, если пользователь его ввёл. */
 	promo?: string;
+	/** Покупка подарка: активация будет выполнена после claim получателем. */
+	gift?: boolean;
 }
 
 export interface ResolvedPurchase {
@@ -145,6 +147,7 @@ export interface CreatePurchaseResult {
 	orderId: string;
 	amount: number;
 	provider: string;
+	giftLink?: string;
 }
 
 export interface ResolvedOrder {
@@ -251,6 +254,7 @@ export async function createPurchase(
 		lteGb,
 		promoCode: promo?.code,
 		unlimited,
+		gift: input.gift === true,
 		provider: provider.id,
 	});
 
@@ -277,7 +281,9 @@ export async function createPurchase(
 			userName: username ? `@${username}` : undefined,
 		});
 		await markPaymentCreated(id, provider.id, result.paymentId || null);
-		return { paymentUrl: result.paymentUrl, orderId, amount, provider: provider.id };
+		const botUsername = (process.env.BOT_USERNAME ?? 'RavaVPN_bot').replace(/^@/, '').trim();
+		const giftLink = input.gift && botUsername ? `https://t.me/${botUsername}?start=gift_${orderId}` : undefined;
+		return { paymentUrl: result.paymentUrl, orderId, amount, provider: provider.id, ...(giftLink ? { giftLink } : {}) };
 	} catch (error) {
 		await markPaymentFailed(id).catch(() => undefined);
 		if (promo) await releasePromo(orderId).catch(() => undefined);

@@ -28,7 +28,7 @@ interface ToastState {
 }
 
 export interface PurchaseSheetState {
-	mode: 'buy' | 'upgrade' | 'renew';
+	mode: 'buy' | 'upgrade' | 'renew' | 'gift';
 	planId: PlanId;
 	months: DurationMonths;
 	currentPlanId?: PlanId | null;

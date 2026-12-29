@@ -621,6 +621,7 @@ export interface CreatePaymentInput {
 	promoCode?: string;
 	unlimited?: boolean;
 	provider?: string;
+	gift?: boolean;
 }
 
 export async function createPayment(
@@ -639,6 +640,7 @@ export async function createPayment(
 		...(input.lteGb !== undefined ? { lte_gb: input.lteGb } : {}),
 		...(input.promoCode ? { promo_code: input.promoCode } : {}),
 		...(input.unlimited ? { unlimited: true } : {}),
+		...(input.gift ? { gift: true } : {}),
 		source: 'miniapp',
 	});
 
@@ -650,6 +652,22 @@ export async function createPayment(
 	);
 
 	return { id: Number(rows[0].id), orderId };
+}
+
+/** Atomically reserve a paid gift for its first claimant. */
+export async function claimGift(orderId: string, recipientId: string): Promise<BotPaymentRow | null> {
+	const rows = await query<BotPaymentRow>(
+		`update payments
+		    set meta = jsonb_set(coalesce(meta::jsonb, '{}'::jsonb), '{gift_claimed_by}', to_jsonb($2::text), true)::text
+		  where order_id = $1 and status = 'paid'
+	    and coalesce((meta::jsonb ->> 'gift')::boolean, false) = true
+	    and meta::jsonb ->> 'gift_claimed_by' is null
+	  returning id, user_id::text as user_id, amount::text as amount, kind, order_id,
+	            coalesce(provider, 'platega') as provider, platega_id, rollypay_id, status, meta,
+	            (extract(epoch from created_at) * 1000)::float8 as created_at_ms`,
+		[orderId, recipientId],
+	);
+	return rows[0] ?? null;
 }
 
 /**

@@ -8,6 +8,8 @@
 	import { session } from '$lib/stores/session.svelte';
 	import { formatNumber } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 
 	const user = $derived(session.payload?.user ?? null);
 	const invitedCount = $derived(user?.invitedCount ?? 0);
@@ -77,7 +79,7 @@
 	class="gift-friend-card mt-4 flex w-full items-center gap-3 rounded-[22px] bg-gradient-to-r from-[#80580b] via-[#536b1c] to-[#276945] px-4 py-4 text-left text-white transition-transform active:scale-[0.99]"
 	onclick={() => {
 		haptic('light');
-		showToast(t('profile.giftUnavailable'), 'info');
+			void goto(`${resolve('/tariffs')}?gift=1`);
 	}}
 >
 	<span class="flex size-11 shrink-0 items-center justify-center rounded-full bg-black/25 text-[#f1ce5a]">

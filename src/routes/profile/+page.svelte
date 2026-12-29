@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { goto } from '$app/navigation';
 	import AltArrowRightBold from '@solar-icons/svelte/bold/alt-arrow-right';
 	import BellBold from '@solar-icons/svelte/bold/bell';
 	import ChatRoundDotsBold from '@solar-icons/svelte/bold/chat-round-dots';
@@ -72,7 +73,7 @@
 		haptic('light');
 		switch (id) {
 			case 'gifts':
-				showToast(t('profile.giftUnavailable'), 'info');
+				void goto(`${resolve('/tariffs')}?gift=1`);
 				break;
 			case 'support':
 				showToast(t('profile.supportUnavailable'), 'info');

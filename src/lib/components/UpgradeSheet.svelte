@@ -31,7 +31,7 @@
 	interface Props {
 		open: boolean;
 		onclose: () => void;
-		mode: 'buy' | 'upgrade' | 'renew';
+		mode: 'buy' | 'upgrade' | 'renew' | 'gift';
 		planId: PlanId | null;
 		months: DurationMonths;
 		currentPlanId?: PlanId | null;
@@ -129,7 +129,7 @@
 			promoCode = '';
 			providers = [];
 			providerId = '';
-			payMethod = walletBalance + 0.001 >= total ? 'wallet' : 'card';
+			payMethod = mode !== 'gift' && walletBalance + 0.001 >= total ? 'wallet' : 'card';
 			void loadProviders();
 		}
 	});
@@ -182,10 +182,19 @@
 				provider: provider.id,
 				email: cleanEmail,
 				promo: promoCode.trim() || undefined,
+				gift: mode === 'gift',
 			});
 			haptic('success');
 			showToast(t('purchase.opened'), 'link');
 			openExternal(result.paymentUrl);
+			if (mode === 'gift' && result.giftLink) {
+				try {
+					await navigator.clipboard.writeText(result.giftLink);
+					showToast('Ссылка на подарок скопирована', 'link');
+				} catch {
+					showToast(result.giftLink, 'info');
+				}
+			}
 			watchOrder(result.orderId);
 			onclose();
 		} catch (error) {
@@ -209,6 +218,7 @@
 		buy: t('upgrade.buy'),
 		upgrade: t('upgrade.upgrade'),
 		renew: t('upgrade.renew'),
+		gift: t('profile.giftFriend'),
 	});
 </script>
 
@@ -252,7 +262,7 @@
 					{#if step === 1}
 						<!-- Comparison Cards -->
 						<div class="mt-6 flex items-center gap-3">
-						{#if mode === 'buy'}
+						{#if mode === 'buy' || mode === 'gift'}
 							<div class="flex-1 rounded-2xl bg-white/[0.04] border border-white/[0.06] p-4 flex flex-col items-center justify-center min-h-[90px]">
 								<p class="text-center text-[13px] font-medium text-white/30 leading-snug">{t('upgrade.noPlan')}</p>
 							</div>
@@ -365,6 +375,7 @@
 							autocomplete="off"
 						/>
 
+						{#if mode !== 'gift'}
 						<button
 							type="button"
 							class="mt-5 flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors {payMethod ===
@@ -402,6 +413,7 @@
 								{/if}
 							</span>
 						</button>
+						{/if}
 						{#if payMethod === 'wallet' && !canPayFromWallet}
 							<p class="mt-2 text-[11px] leading-relaxed text-amber-300">
 								{t('wallet.insufficientHint', {

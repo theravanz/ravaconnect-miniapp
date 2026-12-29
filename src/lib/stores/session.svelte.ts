@@ -142,11 +142,12 @@ export interface PurchaseRequest {
 	email?: string;
 	/** Промокод, если пользователь его ввёл. */
 	promo?: string;
+	gift?: boolean;
 }
 
 export async function purchase(
 	input: PurchaseRequest,
-): Promise<{ paymentUrl: string; orderId: string; amount: number }> {
+): Promise<{ paymentUrl: string; orderId: string; amount: number; giftLink?: string }> {
 	if (!isTelegram()) throw new Error('Покупка доступна только внутри Telegram');
 	session.purchasing = true;
 	try {
@@ -156,14 +157,25 @@ export async function purchase(
 			body: JSON.stringify(input),
 		});
 		const data = (await res.json().catch(() => ({}))) as
-			{ paymentUrl: string; orderId: string; amount: number } | { error?: string };
+			{ paymentUrl: string; orderId: string; amount: number; giftLink?: string } | { error?: string };
 		if (!res.ok) throw new Error(('error' in data && data.error) || `HTTP ${res.status}`);
-		const result = data as { paymentUrl: string; orderId: string; amount: number };
+		const result = data as { paymentUrl: string; orderId: string; amount: number; giftLink?: string };
 		session.pendingOrder = result.orderId;
 		return result;
 	} finally {
 		session.purchasing = false;
 	}
+}
+
+export async function claimGift(code: string): Promise<void> {
+	const res = await fetch('/api/gifts/claim', {
+		method: 'POST',
+		headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+		body: JSON.stringify({ code }),
+	});
+	const data = (await res.json().catch(() => ({}))) as { error?: string };
+	if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+	await refreshSession();
 }
 
 /** Создаёт платёж на пополнение кошелька. */

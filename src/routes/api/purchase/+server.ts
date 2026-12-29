@@ -55,6 +55,7 @@ export const POST: RequestHandler = async ({ request }) => {
 			provider,
 			email,
 			promo: typeof body.promo === 'string' && body.promo.trim() ? body.promo.trim() : undefined,
+			gift: body.gift === true,
 		});
 		return json(result, { headers: { 'cache-control': 'no-store' } });
 	} catch (error) {

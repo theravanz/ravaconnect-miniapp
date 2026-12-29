@@ -30,6 +30,8 @@ export interface FulfillPaymentInput {
 	kind: string;
 	orderId: string | null;
 	meta: string | null;
+	/** Telegram ID получателя, когда подарок забирают по ссылке. */
+	recipientId?: string;
 }
 
 function parseGb(value: unknown): number | null | undefined {
@@ -104,6 +106,7 @@ export async function fulfillPayment(payment: FulfillPaymentInput): Promise<void
 					traffic_gb?: number | null;
 					lte_gb?: number | null;
 					unlimited?: boolean;
+					gift?: boolean;
 				})
 			: {};
 		if (meta.plan_key) planKey = meta.plan_key;
@@ -115,6 +118,7 @@ export async function fulfillPayment(payment: FulfillPaymentInput): Promise<void
 		trafficGb = parseGb(meta.traffic_gb);
 		lteGb = parseGb(meta.lte_gb);
 		if (meta.unlimited === true) unlimited = true;
+		if (meta.gift === true && !payment.recipientId) return;
 	} catch {
 		// оставляем план по умолчанию
 	}
@@ -137,7 +141,8 @@ export async function fulfillPayment(payment: FulfillPaymentInput): Promise<void
 	}
 	const days = plan.days && plan.days > 0 ? plan.days : (PLAN_DAYS[planKey] ?? 30);
 
-	const expiresAt = await createPaidSubscription(payment.userId, planKey, devices, days);
+	const userId = payment.recipientId ?? payment.userId;
+	const expiresAt = await createPaidSubscription(userId, planKey, devices, days);
 
 	// В панели один общий лимит: базовый трафик + LTE.
 	const totalTrafficGb =
@@ -146,7 +151,7 @@ export async function fulfillPayment(payment: FulfillPaymentInput): Promise<void
 	const lteEnabled = lteGb != null && lteGb > 0;
 
 	const provisioned = await provisionPanelUser({
-		tgId: payment.userId,
+		tgId: userId,
 		devices,
 		expireAt: expiresAt,
 		lte: lteEnabled,
