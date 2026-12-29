@@ -727,6 +727,63 @@ export async function findRollypayPayment(
 	return rows[0] ?? null;
 }
 
+/** Платёж Platega по order_id или внешнему transaction id. */
+export async function findPlategaPayment(
+	orderId: string | null,
+	paymentId: string | null,
+): Promise<BotPaymentRow | null> {
+	const conditions: string[] = [];
+	const values: unknown[] = [];
+	if (orderId) {
+		values.push(orderId);
+		conditions.push(`order_id = $${values.length}`);
+	}
+	if (paymentId) {
+		values.push(paymentId);
+		conditions.push(`platega_id = $${values.length}::text`);
+	}
+	if (!conditions.length) return null;
+	const rows = await query<BotPaymentRow>(
+		`select id, user_id::text as user_id, amount::text as amount, kind,
+		        order_id, coalesce(provider, 'platega') as provider,
+		        platega_id, rollypay_id, status, meta,
+		        (extract(epoch from created_at) * 1000)::float8 as created_at_ms
+		   from payments
+		  where coalesce(provider, 'platega') = 'platega' and (${conditions.join(' or ')})
+		  order by created_at desc limit 1`,
+		values,
+	);
+	return rows[0] ?? null;
+}
+
+/** Атомарно переводит платёж Platega в paid (только при первом переходе). */
+export async function markPlategaPaymentPaid(
+	id: number,
+	plategaId: string | null,
+): Promise<boolean> {
+	const rows = await query<{ id: number }>(
+		`update payments
+		    set status = 'paid', platega_id = coalesce($2::text, platega_id::text)
+		  where id = $1 and status <> 'paid'
+		  returning id`,
+		[id, plategaId],
+	);
+	return rows.length > 0;
+}
+
+/** Переводит платёж Platega в failed. */
+export async function markPlategaPaymentFailed(
+	id: number,
+	plategaId: string | null,
+): Promise<void> {
+	await query(
+		`update payments
+		    set status = 'failed', platega_id = coalesce($2::text, platega_id::text)
+		  where id = $1 and status <> 'failed'`,
+		[id, plategaId],
+	);
+}
+
 /**
  * Атомарно переводит платёж в paid. Возвращает true только при первом
  * переходе — повторный колбэк не выдаст товар дважды.
