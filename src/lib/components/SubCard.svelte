@@ -51,19 +51,28 @@
 			: ''}"
 	>
 		<div
-			class="card-lime card-face card-face-front absolute inset-0 overflow-hidden rounded-[26px] p-5"
+			class="card-lime card-face card-face-front absolute inset-0 rounded-[26px] p-5"
 			aria-hidden={showBalance}
 			inert={showBalance}
 		>
+			<!-- свечение карты обрезается по её скруглённым краям -->
 			<div
-				class="pointer-events-none absolute -top-16 -right-10 size-44 rounded-full bg-white/30 blur-3xl"
-			></div>
-			<div
-				class="pointer-events-none absolute -bottom-24 right-2 size-40 rounded-full bg-white/20 blur-3xl"
-			></div>
-			<div
-				class="pointer-events-none absolute top-6 -left-8 size-32 rounded-full bg-white/25 blur-2xl"
-			></div>
+				class="pointer-events-none absolute inset-0 overflow-hidden rounded-[26px]"
+				aria-hidden="true"
+			>
+				<div class="absolute -top-16 -right-10 size-44 rounded-full bg-white/30 blur-3xl"></div>
+				<div class="absolute -bottom-24 right-2 size-40 rounded-full bg-white/20 blur-3xl"></div>
+				<div class="absolute top-6 -left-8 size-32 rounded-full bg-white/25 blur-2xl"></div>
+			</div>
+
+			<!-- Временный зимний декор: снег на верхней кромке карты; летит вместе с переворотом -->
+			<img
+				src="/snow.svg"
+				alt=""
+				aria-hidden="true"
+				draggable="false"
+				class="pointer-events-none absolute inset-x-0 -top-[10px] z-10 w-full origin-right rotate-[0.35deg] select-none"
+			/>
 
 			<div class="relative flex h-full flex-col justify-between">
 				<div class="flex items-start justify-between gap-3">
@@ -111,10 +120,17 @@
 		</div>
 
 		<div
-			class="card-face card-face-back absolute inset-0 flex flex-col justify-between overflow-hidden rounded-[26px] border border-lime/25 bg-[#182018] p-5"
+			class="card-face card-face-back absolute inset-0 flex flex-col justify-between rounded-[26px] border border-lime/25 bg-[#182018] p-5"
 			aria-hidden={!showBalance}
 			inert={!showBalance}
 		>
+			<img
+				src="/snow.svg"
+				alt=""
+				aria-hidden="true"
+				draggable="false"
+				class="pointer-events-none absolute inset-x-0 -top-[10px] z-10 w-full origin-left rotate-[0.35deg] select-none"
+			/>
 			<div class="flex items-start justify-between gap-3">
 				<div>
 					<p class="text-[10.5px] font-semibold tracking-[0.14em] text-lime/75 uppercase">
