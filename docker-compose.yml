@@ -26,6 +26,7 @@ services:
       REMNAWAVE_LITE_SQUAD_UUID: ${REMNAWAVE_LITE_SQUAD_UUID:-}
       REMNAWAVE_LOOKUP: ${REMNAWAVE_LOOKUP:-}
       REMNAWAVE_USERNAME_PREFIX: ${REMNAWAVE_USERNAME_PREFIX:-}
+      TRAFFIC_ENFORCER_SECRET: ${TRAFFIC_ENFORCER_SECRET:-}
 
       # Платежи: общие (публичный URL списка провайдеров и способов)
       PAYMENT_METHODS_URL: ${PAYMENT_METHODS_URL:-}
@@ -44,6 +45,29 @@ services:
       ROLLYPAY_WEBHOOK_SECRET: ${ROLLYPAY_WEBHOOK_SECRET:-}
       ROLLYPAY_USE_SANDBOX: ${ROLLYPAY_USE_SANDBOX:-false}
       ROLLYPAY_METHODS: ${ROLLYPAY_METHODS:-sbp,card}
+
+  # Poll squad-scoped usage so each LTE/base quota can stop independently
+  # while both inbounds remain on the same Remnawave subscription.
+  traffic-enforcer:
+    image: curlimages/curl:8.12.1
+    restart: unless-stopped
+    depends_on:
+      - miniapp
+    environment:
+      TRAFFIC_ENFORCER_SECRET: ${TRAFFIC_ENFORCER_SECRET:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        while true; do
+          if [ -z "$$TRAFFIC_ENFORCER_SECRET" ]; then
+            echo "TRAFFIC_ENFORCER_SECRET is empty; squad quota enforcement is disabled";
+          else
+            curl --silent --show-error --fail
+            --header "Authorization: Bearer $$TRAFFIC_ENFORCER_SECRET"
+            http://miniapp:3000/api/cron/traffic-enforcement || true;
+          fi;
+          sleep 60;
+        done
 
 # Сам бот (RavaVPN-bot) деплоится отдельно. В BotFather укажите
 # Menu Button -> https://app.ravaconnect.space

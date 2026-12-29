@@ -23,6 +23,8 @@ import {
 import {
 	fetchDevices,
 	fetchTrafficSeries,
+	fetchSquadTrafficBytes,
+	currentMonthRange,
 	panelEnabled,
 	provisioningEnabled,
 	provisionPanelUser,
@@ -80,6 +82,9 @@ function botUsername(): string {
 }
 
 function panelNeedsSync(user: PanelUser, sub: BotSubscriptionRow, devices: number | null): boolean {
+	// LIMITED is Remnawave's traffic quota enforcement state. Don't reactivate
+	// it during a dashboard read; the monthly panel reset owns this transition.
+	if (user.status === 'LIMITED') return false;
 	if (user.status !== 'ACTIVE') return true;
 	const panelExpiry = new Date(user.expireAt).getTime();
 	if (!Number.isFinite(panelExpiry)) return true;
@@ -263,22 +268,23 @@ export async function loadSession(
 		user?.trafficLimitStrategy === 'MONTH' && history.length > 0
 			? history.reduce((total, point) => total + point.bytes, 0)
 			: panelUsedBytes;
-	const rawLimit = Number(user?.trafficLimitBytes ?? 0);
-	const limitBytes = rawLimit > 0 ? rawLimit : null;
-	// LTE-часть из тарифа показываем отдельной плиткой, а базовую считаем
-	// как остаток общего лимита панели.
-	const lteBytes = lteGb != null && lteGb > 0 ? lteGb * 1e9 : 0;
-	const mobileLimitBytes = lteBytes > 0 ? lteBytes : null;
-	const baseLimitBytes = limitBytes != null ? Math.max(0, limitBytes - lteBytes) : null;
-
-	// Панель считает общий трафик; делим его для отображения:
-	// сначала заполняется базовая часть, остаток — LTE.
-	let baseUsedBytes = usedBytes;
-	let mobileUsedBytes = 0;
-	if (baseLimitBytes != null && mobileLimitBytes != null) {
-		baseUsedBytes = Math.min(usedBytes, baseLimitBytes);
-		mobileUsedBytes = Math.min(Math.max(usedBytes - baseLimitBytes, 0), mobileLimitBytes);
-	}
+	const liteSquadUuid = process.env.REMNAWAVE_LITE_SQUAD_UUID?.trim() ?? '';
+	const userSquads = new Set((user?.activeInternalSquads ?? []).map((squad) => squad.uuid));
+	const baseSquadUuid =
+		liteSquadUuid && userSquads.has(liteSquadUuid)
+			? liteSquadUuid
+			: process.env.REMNAWAVE_SQUAD_UUID?.trim() ?? '';
+	const monthRange = currentMonthRange();
+	const squadUsage = user && process.env.REMNAWAVE_LTE_SQUAD_UUID
+		? await Promise.all([
+				fetchSquadTrafficBytes(user.id, baseSquadUuid, monthRange.start, monthRange.end),
+				fetchSquadTrafficBytes(user.id, process.env.REMNAWAVE_LTE_SQUAD_UUID.trim(), monthRange.start, monthRange.end),
+			])
+		: [null, null];
+	const baseUsedBytes = squadUsage[0] ?? usedBytes;
+	const mobileUsedBytes = squadUsage[1] ?? Math.max(usedBytes - baseUsedBytes, 0);
+	const baseLimitBytes = trafficGb == null ? null : trafficGb !== undefined ? trafficGb * 1e9 : null;
+	const mobileLimitBytes = lteGb == null ? null : lteGb !== undefined ? lteGb * 1e9 : null;
 
 	const bundle: SubscriptionBundle = {
 		plan: active ? tier : null,

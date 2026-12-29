@@ -59,6 +59,12 @@ export interface BotPaymentRow {
 	created_at_ms: number;
 }
 
+export interface ActiveTrafficPlanRow {
+	user_id: string;
+	expires_at_ms: number;
+	meta: string | null;
+}
+
 export function botDbEnabled(): boolean {
 	return Boolean(process.env.BOT_DATABASE_URL);
 }
@@ -924,6 +930,24 @@ export async function getLatestPaidMeta(tgId: string): Promise<Record<string, un
 	} catch {
 		return null;
 	}
+}
+
+/** Active users with the metadata from their latest paid subscription. */
+export async function getActiveTrafficPlans(): Promise<ActiveTrafficPlanRow[]> {
+	return query<ActiveTrafficPlanRow>(
+		`select distinct on (s.user_id)
+		        s.user_id::text as user_id,
+		        (extract(epoch from s.expires_at) * 1000)::float8 as expires_at_ms,
+	        p.meta
+	   from subscriptions s
+	   left join lateral (
+	        select meta from payments
+	         where user_id = s.user_id and status = 'paid' and kind = 'subscription'
+	         order by created_at desc limit 1
+	   ) p on true
+	  where s.status = 'active' and s.expires_at > now()
+	  order by s.user_id, s.expires_at desc`,
+	);
 }
 
 /** Последние платежи пользователя — для экрана истории. */

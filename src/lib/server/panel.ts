@@ -2,8 +2,10 @@
  * Клиент Remnawave Panel API для мини-приложения.
  *
  * Повторяет логику RavaVPN-web (поиск по telegramId, провижининг,
- * устройства, суточная статистика), но живёт внутри SvelteKit-сервера.
+ * устройства, статистика трафика по squad), но живёт внутри SvelteKit-сервера.
  */
+
+import { getActiveTrafficPlans } from './botdb';
 
 const API_URL = (process.env.REMNAWAVE_API_URL ?? '').trim();
 const API_TOKEN = (process.env.REMNAWAVE_API_TOKEN ?? process.env.REMNAWAVE_TOKEN ?? '').trim();
@@ -40,7 +42,7 @@ export class PanelError extends Error {
 
 async function request<T>(
 	path: string,
-	options: { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown } = {},
+	options: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown } = {},
 ): Promise<T> {
 	const method = options.method ?? 'GET';
 	const res = await fetch(`${apiBase()}${path}`, {
@@ -153,7 +155,7 @@ export type ProvisionResult =
 	| { ok: true; action: 'created' | 'updated' }
 	| {
 			ok: false;
-			reason: 'disabled' | 'no_squad' | 'invalid' | 'expired' | 'error';
+			reason: 'disabled' | 'no_squad' | 'no_lte_squad' | 'invalid' | 'expired' | 'error';
 			error?: string;
 	  };
 
@@ -172,6 +174,7 @@ export async function provisionPanelUser(input: {
 }): Promise<ProvisionResult> {
 	if (!panelEnabled()) return { ok: false, reason: 'disabled' };
 	if (!SQUAD_UUID) return { ok: false, reason: 'no_squad' };
+	if (input.lte && !LTE_SQUAD_UUID) return { ok: false, reason: 'no_lte_squad' };
 	if (!/^\d+$/.test(input.tgId)) return { ok: false, reason: 'invalid' };
 	if (input.expireAt.getTime() <= Date.now()) return { ok: false, reason: 'expired' };
 
@@ -308,4 +311,89 @@ export async function fetchTrafficSeries(
 		console.warn('[panel] traffic stats unavailable:', (error as Error).message);
 		return [];
 	}
+}
+
+/** Daily traffic for one user, restricted to nodes reachable through a squad. */
+export async function fetchSquadTrafficBytes(
+	userId: number,
+	squadUuid: string,
+	start: string,
+	end: string,
+): Promise<number | null> {
+	if (!squadUuid) return null;
+	try {
+		const data = await request<{
+			response?: { categories?: string[]; sparklineData?: number[] };
+		}>(`/bandwidth-stats/internal-squads/${encodeURIComponent(squadUuid)}/users/${userId}/usage?start=${start}&end=${end}`);
+		const values = data.response?.sparklineData;
+		if (!Array.isArray(values)) return null;
+		return values.reduce((total, value) => total + (Number(value) || 0), 0);
+	} catch (error) {
+		console.warn('[panel] squad traffic stats unavailable:', (error as Error).message);
+		return null;
+	}
+}
+
+export function currentMonthRange(): { start: string; end: string } {
+	const now = new Date();
+	const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+	return { start: isoDate(start), end: isoDate(now) };
+}
+
+function paidTrafficGb(metaRaw: string | null, key: 'traffic_gb' | 'lte_gb'): number | null | undefined {
+	if (!metaRaw) return undefined;
+	try {
+		const meta = JSON.parse(metaRaw) as Record<string, unknown>;
+		if (meta.unlimited === true || meta[key] === null) return null;
+		if (meta[key] === undefined) return undefined;
+		const value = Number(meta[key]);
+		return Number.isFinite(value) && value >= 0 ? value : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Disable only a depleted squad; keep the user's single subscription active. */
+export async function enforceSquadTrafficLimits(): Promise<{ checked: number; changed: number }> {
+	if (!panelEnabled() || !SQUAD_UUID || !LTE_SQUAD_UUID) return { checked: 0, changed: 0 };
+	const plans = await getActiveTrafficPlans();
+	const { start, end } = currentMonthRange();
+	let checked = 0;
+	let changed = 0;
+
+	for (const plan of plans) {
+		const baseGb = paidTrafficGb(plan.meta, 'traffic_gb');
+		const lteGb = paidTrafficGb(plan.meta, 'lte_gb');
+		if (baseGb === undefined && lteGb === undefined) continue;
+		const user = await resolvePanelUser(plan.user_id).catch(() => null);
+		if (!user || user.status !== 'ACTIVE') continue;
+		const planMeta = (() => {
+			try { return JSON.parse(plan.meta ?? '{}') as Record<string, unknown>; }
+			catch { return {}; }
+		})();
+		const useLite = String(planMeta.plan_id ?? '').toUpperCase() === 'LITE';
+		const baseSquad = useLite && LITE_SQUAD_UUID ? LITE_SQUAD_UUID : SQUAD_UUID;
+		const baseUsage = baseGb == null || baseGb === undefined ? 0 : await fetchSquadTrafficBytes(user.id, baseSquad, start, end);
+		const lteUsage = lteGb == null || lteGb === undefined
+			? 0
+			: await fetchSquadTrafficBytes(user.id, LTE_SQUAD_UUID, start, end);
+		if ((baseGb != null && baseUsage === null) || (lteGb != null && lteGb !== undefined && lteUsage === null)) continue;
+		checked += 1;
+
+		const squads = new Set((user.activeInternalSquads ?? []).map((squad) => squad.uuid));
+		const hadBase = squads.has(baseSquad);
+		const hadLte = squads.has(LTE_SQUAD_UUID);
+		const shouldHaveBase = baseGb === undefined ? hadBase : baseGb === null || (baseUsage ?? 0) < baseGb * 1e9;
+		const shouldHaveLte = lteGb === undefined ? hadLte : lteGb === null ? false : (lteUsage ?? 0) < lteGb * 1e9;
+		if (shouldHaveBase) squads.add(baseSquad); else squads.delete(baseSquad);
+		if (shouldHaveLte) squads.add(LTE_SQUAD_UUID); else squads.delete(LTE_SQUAD_UUID);
+		if (hadBase === shouldHaveBase && hadLte === shouldHaveLte) continue;
+
+		await request('/users', {
+			method: 'PATCH',
+			body: { id: user.id, activeInternalSquads: [...squads] },
+		});
+		changed += 1;
+	}
+	return { checked, changed };
 }
